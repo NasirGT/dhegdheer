@@ -777,9 +777,30 @@ function initAudio() {
   sfxG = AC.createGain(); sfxG.connect(master);
   musG = AC.createGain(); musG.connect(master);
   applyAudio();
+  startTrack();
   noiseBuf = AC.createBuffer(1, AC.sampleRate * .3, AC.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   setInterval(scheduler, 25);
+}
+/* ---- real soundtrack (looped), muffled when not running ---- */
+let trackBuf = null, trackSrc = null, trackGain, trackLP, trackData = null;
+fetch('assets/audio/dhegdheer_song.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { trackData = b; startTrack(); }).catch(() => {});
+function startTrack() {
+  if (!AC || !trackData || trackSrc) return;
+  const data = trackData; trackData = null;
+  AC.decodeAudioData(data).then(buf => {
+    trackBuf = buf;
+    trackLP = AC.createBiquadFilter(); trackLP.type = 'lowpass'; trackLP.frequency.value = 900;
+    trackGain = AC.createGain(); trackGain.gain.value = 0;
+    trackSrc = AC.createBufferSource(); trackSrc.buffer = buf; trackSrc.loop = true;
+    trackSrc.connect(trackLP); trackLP.connect(trackGain); trackGain.connect(musG); trackSrc.start();
+  }).catch(() => {});
+}
+function mixTrack() {
+  if (!trackGain) return;
+  const live = musicOn && !paused, tt = AC.currentTime;
+  trackGain.gain.setTargetAtTime(live ? .85 : .32, tt, .25);
+  trackLP.frequency.setTargetAtTime(live ? 18000 : 750, tt, .2);
 }
 function tone(f, dur, type = 'sine', vol = .2, slide = 0, when = 0, bus = sfxG) {
   if (!AC) return;
@@ -821,7 +842,8 @@ const SFX = {
 const MEL = [0, -1, 2, -1, 4, 2, -1, 1, 0, -1, 2, 4, 5, -1, 4, 2];
 const SCALE = [392, 440, 523, 587, 659, 784];
 function scheduler() {
-  if (!AC || !musicOn) return;
+  mixTrack();
+  if (!AC || !musicOn || trackBuf) return;
   const spb = 60 / 118 / 4;
   if (nextNote < AC.currentTime) nextNote = AC.currentTime + .05;
   while (nextNote < AC.currentTime + .12) {
