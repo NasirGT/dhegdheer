@@ -62,6 +62,7 @@ const MT = {
   jumps: { text: n => `Jump ${n} times`, base: 25, step: 12, icon: '⬆️' },
   tricks: { text: n => `Do ${n} air tricks`, base: 6, step: 4, icon: '🤸' },
   slides: { text: n => `Slide ${n} times`, base: 15, step: 8, icon: '⬇️' },
+  rides: { text: n => `Ride ${n} homemade toy${n > 1 ? 's' : ''}`, base: 2, step: 1, icon: '🛞' },
   power: { text: n => `Grab ${n} power-ups`, base: 3, step: 2, icon: '⚡' },
   bags: { text: n => `Find ${n} mystery bag${n > 1 ? 's' : ''}`, base: 1, step: 1, icon: '💰' },
   wins: { text: n => `Make it home ${n} time${n > 1 ? 's' : ''}`, base: 1, step: 1, icon: '🏠' },

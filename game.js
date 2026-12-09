@@ -677,6 +677,10 @@ function mkPickup(kind) {
     const sk = add(g, sackGeo, sackMat, 0, -.4, 0); sk.scale.setScalar(1.15);
     add(g, new THREE.TorusGeometry(.1, .025, 8, 20), M('#e7b52c', { metalness: .8, roughness: .3 }), 0, .23, 0).rotation.x = Math.PI / 2;
     const q = new THREE.Sprite(new THREE.SpriteMaterial({ map: qTex, depthWrite: false, transparent: true })); q.position.y = .75; q.scale.setScalar(.6); g.add(q);
+  } else if (kind.startsWith('ride:')) {
+    const k = kind.slice(5);
+    const b = new THREE.Mesh(bubbleGeo, new THREE.MeshStandardMaterial({ color: RIDES[k].color, emissive: RIDES[k].color, emissiveIntensity: .35, transparent: true, opacity: .22, roughness: .1, depthWrite: false }));
+    b.scale.setScalar(1.35); g.add(b); g.add(rideIcon(k));
   } else {
     const u = Meta.UPG[kind];
     const b = new THREE.Mesh(bubbleGeo, new THREE.MeshStandardMaterial({ color: u.color, emissive: u.color, emissiveIntensity: .35, transparent: true, opacity: .28, roughness: .1, depthWrite: false }));
@@ -687,7 +691,7 @@ function mkPickup(kind) {
 }
 function buildTrack() {
   track.group.clear(); track.obs = []; track.coins = []; track.picks = [];
-  let d = 48, nextPup = rand(110, 170);
+  let d = 48, nextPup = rand(110, 170), nextRide = rand(200, 320);
   const bagAt = [rand(.25, .8) * FINISH]; if (Math.random() < .4 + S.level * .03) bagAt.push(rand(.82, .95) * FINISH); bagAt.sort((a, b) => a - b);
   const addPick = (kind, lane, z) => { const g = mkPickup(kind); g.position.set(LANES[lane], 1.05, z); track.group.add(g); track.picks.push({ g, kind, lane, z, taken: false }); };
   const addCoins = (lane, z0, z1, arcAt) => {
@@ -729,10 +733,11 @@ function buildTrack() {
       if (free.length) { coinLane = pick(free); addCoins(coinLane, z + 2, z - step + 6); }
     }
     const wantBag = bagAt.length && d > bagAt[0];
-    if ((wantBag || d > nextPup) && step > 9) {
+    if ((wantBag || d > nextPup || d > nextRide) && step > 9) {
       const free = [0, 1, 2].filter(l => l !== coinLane);
       const l = pick(free), mz = z - step / 2;
       if (wantBag) { bagAt.shift(); addPick('bag', l, mz); }
+      else if (d > nextRide) { nextRide = d + rand(380, 560); nextPup = Math.max(nextPup, d + 60); addPick('ride:' + pick(Object.keys(RIDES)), l, mz); }
       else { nextPup = d + rand(170, 280); addPick(pick(Object.keys(Meta.UPG)), l, mz); }
     }
     d += step;
@@ -853,6 +858,7 @@ const SFX = {
   shieldBreak: () => { noise(.35, .3, 2500, now()); tone(900, .3, 'triangle', .1, .3); },
   click: () => tone(900, .05, 'square', .04),
   buy: () => { tone(1046, .1, 'square', .06); tone(1568, .18, 'square', .06, 0, .08); },
+  crash: () => { noise(.35, .22, 400, now()); tone(140, .3, 'sawtooth', .08, .4); for (let i = 0; i < 5; i++) tone(rand(900, 2400), .05, 'square', .03, 0, i * .04); },
   trick: () => { noise(.28, .14, 900, now()); tone(330, .25, 'triangle', .1, 2.2); },
   land: c => [0, 4, 7, 12].slice(0, Math.min(4, 1 + c)).forEach((n, i) => tone(523 * Math.pow(2, n / 12) * (1 + Math.min(c, 8) * .03), .16, 'triangle', .12, 0, i * .06)),
   shake: () => { for (let i = 0; i < 6; i++) noise(.06, .12, 1500, now() + i * .13); },
@@ -902,7 +908,8 @@ function flash(v = .5) {
 }
 function renderPups() {
   $('pups').innerHTML = Object.keys(PU).filter(k => PU[k] > 0).map(k =>
-    `<div class="pup" style="--c:${Meta.UPG[k].color}"><i>${k === 'double' ? '2×' : Meta.UPG[k].icon}</i><b><u id="pu_${k}"></u></b></div>`).join('');
+    `<div class="pup" style="--c:${Meta.UPG[k].color}"><i>${k === 'double' ? '2×' : Meta.UPG[k].icon}</i><b><u id="pu_${k}"></u></b></div>`).join('')
+    + (ride ? `<div class="pup" style="--c:${RIDES[ride.k].color}"><i>${RIDES[ride.k].icon}</i><b><u id="pu_ride"></u></b></div>` : '');
 }
 function activate(k, quiet) {
   const d = Meta.dur(k); PU[k] = d; PUmax[k] = d;
@@ -917,6 +924,7 @@ function setHome() {
 }
 
 function reset() {
+  endRide(true); rideBoost = 1;
   trick = null; tricked = false; combo = 0; comboT = 0; slowT = 0;
   FINISH = Meta.levelDist(S.level);
   lvlBoost = Math.min(4, (S.level - 1) * .4);
@@ -978,7 +986,7 @@ function endScreen(won) {
 const reviveCost = () => 150 * Math.pow(2, run.revives);
 function caught() {
   if (state !== 'run') return;
-  state = 'caught'; stateT = 0; musicOn = false; shake = .6;
+  state = 'caught'; stateT = 0; musicOn = false; shake = .6; endRide(true);
   for (const k in PU) PU[k] = 0; renderPups(); shieldM.visible = false;
   SFX.hit(); setTimeout(SFX.caught, 250);
   boy.anim.single('Hit_Chest', { loop: false, fade: .1 });
@@ -1008,7 +1016,7 @@ function doRevive() {
 }
 function declineRevive() { if (state !== 'revive') return; ui.revive.classList.add('hide'); state = 'caught'; endScreen(false); }
 function win() {
-  state = 'win'; stateT = 0; musicOn = false; SFX.win();
+  state = 'win'; stateT = 0; musicOn = false; SFX.win(); endRide(true);
   for (const k in PU) PU[k] = 0; renderPups(); shieldM.visible = false;
   setTimeout(() => burstConfetti(new THREE.Vector3(0, 1, homeZ + 4)), 900);
   setTimeout(() => endScreen(true), 3000);
@@ -1040,6 +1048,120 @@ function resumeGame() {
   countT = 3; lastCount = 4; ui.count.classList.remove('hide');
 }
 
+/* ================= homemade toy rides ================= */
+const RIDES = {
+  tyre: { name: 'Taayir & Stick', icon: '🛞', color: '#e0b04a', dur: 12, boost: 1.2, pre: 'TYRE' },
+  wire: { name: 'Gaari Silig (Wire Car)', icon: '🚗', color: '#8fd0ff', dur: 12, boost: 1.28, pre: 'WIRE CAR' },
+  kart: { name: 'Bearing Kart', icon: '🛹', color: '#ff9a3c', dur: 10, boost: 1.42, pre: 'KART' },
+};
+const RM = {}, YUP = new THREE.Vector3(0, 1, 0);
+let ride = null, rideBoost = 1, rideSnd = null, rideT = 0;
+function seg(parent, a, b, r, mat) {
+  const d = b.clone().sub(a), len = d.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 6), mat);
+  m.position.copy(a).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(YUP, d.normalize()); m.castShadow = true;
+  parent.add(m); return m;
+}
+function buildRides() {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), wireM = M('#d3d7da', { metalness: .85, roughness: .3 }), stickM = barkRealM || barkMat;
+  // 1) old tyre pushed with a stick
+  { const g = new THREE.Group(), spin = new THREE.Group(), ty = clone(MD.old_tyre);
+    const bb = new THREE.Box3().setFromObject(ty), sz = bb.getSize(V(0, 0, 0)), ctr = bb.getCenter(V(0, 0, 0));
+    ty.position.sub(ctr); const holder = new THREE.Group(); holder.add(ty);
+    const thin = sz.x < sz.y && sz.x < sz.z ? 'x' : sz.z < sz.y ? 'z' : 'y';
+    if (thin === 'z') holder.rotation.y = Math.PI / 2; if (thin === 'y') holder.rotation.z = Math.PI / 2;
+    holder.scale.setScalar(.66 / Math.max(sz.x, sz.y, sz.z));
+    spin.add(holder); spin.position.set(.22, .33, 1.05); g.add(spin);
+    seg(g, V(.24, .98, .38), V(.24, .36, 1.0), .016, stickM);
+    g.userData = { wheels: [spin], r: .33 }; RM.tyre = g; }
+  // 2) wire car steered with a long rod
+  { const g = new THREE.Group(), car = new THREE.Group(); car.position.set(0, 0, 1.3); g.add(car);
+    const L = .34, W = .16, y0 = .12, y1 = .27, y2 = .37;
+    const box = (x0, x1, ya, yb, z0, z1) => {
+      const c = [V(x0, ya, z0), V(x1, ya, z0), V(x1, ya, z1), V(x0, ya, z1)], d = c.map(p => V(p.x, yb, p.z));
+      for (let i = 0; i < 4; i++) { seg(car, c[i], c[(i + 1) % 4], .008, wireM); seg(car, d[i], d[(i + 1) % 4], .008, wireM); seg(car, c[i], d[i], .008, wireM); }
+    };
+    box(-W, W, y0, y1, -L, L); box(-W * .8, W * .8, y1, y2, -L * .35, L * .45);
+    seg(car, V(-W, y1, L * .2), V(W, y0, -L * .4), .006, wireM); seg(car, V(W, y1, L * .2), V(-W, y0, -L * .4), .006, wireM);
+    const tin = M('#c0392b', { metalness: .6, roughness: .4 }), rim = M('#e6e6e6', { metalness: .9, roughness: .2 }), wheels = [];
+    for (const [x, z] of [[-W - .03, -L * .7], [W + .03, -L * .7], [-W - .03, L * .7], [W + .03, L * .7]]) {
+      const wg = new THREE.Group(); wg.position.set(x, .075, z); car.add(wg);
+      const w = add(wg, new THREE.CylinderGeometry(.075, .075, .035, 16), tin); w.rotation.z = Math.PI / 2;
+      const r2 = add(wg, new THREE.TorusGeometry(.07, .008, 6, 20), rim); r2.rotation.y = Math.PI / 2;
+      seg(wg, V(0, .07, 0), V(0, -.07, 0), .006, rim); wheels.push(wg);
+    }
+    for (const x of [-.09, .09]) add(car, new THREE.SphereGeometry(.025, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe27a' }), x, .2, L + .01, false);
+    seg(g, V(0, .3, 1.3 - L * .5), V(0, .86, .46), .009, wireM);
+    const hw = add(g, new THREE.TorusGeometry(.1, .012, 6, 22), M('#2b2b2b', { roughness: .6 }), 0, .88, .44); hw.rotation.x = -.5;
+    g.userData = { wheels, r: .075, car }; RM.wire = g; }
+  // 3) plank kart on ball-bearing wheels
+  { const g = new THREE.Group(), wood = woodM || M('#9a6b43');
+    add(g, new THREE.BoxGeometry(.46, .05, 1.2), wood, 0, .17, .05);
+    const front = new THREE.Group(); front.position.set(0, .12, .56); g.add(front);
+    add(front, new THREE.BoxGeometry(.64, .06, .1), wood);
+    add(g, new THREE.BoxGeometry(.62, .06, .1), wood, 0, .12, -.42);
+    const steel = M('#c9ccd0', { metalness: .95, roughness: .25 }), wheels = [];
+    for (const [par, x, z] of [[front, -.33, 0], [front, .33, 0], [g, -.33, -.42], [g, .33, -.42]]) {
+      const wg = new THREE.Group(); wg.position.set(x, par === g ? .07 : -.05, z); par.add(wg);
+      const t1 = add(wg, new THREE.TorusGeometry(.055, .02, 10, 20), steel); t1.rotation.y = Math.PI / 2;
+      const hub = add(wg, new THREE.CylinderGeometry(.03, .03, .05, 10), M('#555', { metalness: .8 })); hub.rotation.z = Math.PI / 2;
+      wheels.push(wg);
+    }
+    const rope = M('#c9a46a', { roughness: 1 });
+    seg(g, V(-.3, .16, .58), V(-.16, .5, .3), .01, rope); seg(g, V(.3, .16, .58), V(.16, .5, .3), .01, rope);
+    g.userData = { wheels, r: .055, front }; RM.kart = g; }
+  for (const k in RM) { RM[k].visible = false; boy.wrap.add(RM[k]); }
+}
+function rideIcon(k) { // mini toy for the pickup bubble
+  const m = RM[k].clone(true); m.visible = true; m.scale.setScalar(k === 'kart' ? .55 : .62);
+  m.position.set(0, k === 'kart' ? -.3 : -.45, k === 'kart' ? 0 : -.75); return m;
+}
+function startRide(k) {
+  if (ride) stopRideSound();
+  for (const n in RM) RM[n].visible = n === k;
+  ride = { k, t: RIDES[k].dur, max: RIDES[k].dur };
+  run.rides = (run.rides || 0) + 1; Meta.mEvent('rides');
+  Meta.toast(RIDES[k].name + '!', RIDES[k].icon); SFX.pup(); startRideSound(k); renderPups();
+}
+function endRide(quiet) {
+  if (!ride) return;
+  const k = ride.k; ride = null; RM[k].visible = false; boy.root.position.y = 0; stopRideSound(); renderPups();
+  if (!quiet) puff(P.x, .3, -dist, 2);
+}
+function breakRide() {
+  if (!ride) return false;
+  const k = ride.k; endRide(); P.inv = 1.3; shake = .3; flash(.3); SFX.crash();
+  puff(P.x, .5, -dist, 2.5); puff(P.x, .3, -dist - .5, 2.5);
+  Meta.toast(RIDES[k].pre === 'KART' ? 'Your kart broke!' : RIDES[k].pre === 'TYRE' ? 'Lost your tyre!' : 'Wire car smashed!', '💥');
+  return true;
+}
+function startRideSound(k) {
+  if (!AC || k !== 'kart') return;
+  const src = AC.createBufferSource(), bp = AC.createBiquadFilter(), g = AC.createGain();
+  src.buffer = noiseBuf; src.loop = true; bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 1.4; g.gain.value = .07;
+  src.connect(bp); bp.connect(g); g.connect(sfxG); src.start();
+  rideSnd = { src, bp, g };
+}
+function stopRideSound() { if (rideSnd) { try { rideSnd.g.gain.setTargetAtTime(0, AC.currentTime, .05); rideSnd.src.stop(AC.currentTime + .3); } catch (e) {} rideSnd = null; } }
+function updateRide(dt) {
+  rideBoost = damp(rideBoost, ride ? RIDES[ride.k].boost : 1, 3, dt);
+  if (!ride) return;
+  ride.t -= dt;
+  const el = document.getElementById('pu_ride'); if (el) el.style.width = (ride.t / ride.max * 100).toFixed(1) + '%';
+  if (ride.t <= 0) { Meta.toast('Ride over', RIDES[ride.k].icon); endRide(); return; }
+  const m = RM[ride.k], u = m.userData, spin = speed * dt / u.r;
+  for (const w of u.wheels) w.rotation.x += spin;
+  if (u.car) { u.car.rotation.z = Math.sin(t * 23) * .03; u.car.position.y = Math.abs(Math.sin(t * 17)) * .02; }
+  if (u.front) u.front.rotation.y = (LANES[P.lane] - P.x) * -.25;
+  if (ride.k === 'kart') { boy.root.position.y = -.2 + Math.abs(Math.sin(t * 29)) * .012; }
+  // sounds
+  if (!AC || paused) return;
+  rideT -= dt;
+  if (ride.k === 'tyre' && rideT < 0) { rideT = 2.1 / Math.max(speed, 8); tone(70, .07, 'sine', .1); noise(.04, .025, 500, now()); }
+  if (ride.k === 'wire' && rideT < 0) { rideT = rand(.03, .09); tone(rand(1900, 3400), .025, 'square', .012); if (Math.random() < .25) noise(.05, .025, 4500, now()); }
+  if (ride.k === 'kart') { if (rideSnd) { rideSnd.bp.frequency.value = 900 + speed * 45; rideSnd.g.gain.value = P.air ? .015 : .07; } if (rideT < 0 && !P.air) { rideT = rand(.04, .1); tone(rand(500, 1100), .02, 'square', .018); } }
+}
+
 /* ================= air tricks ================= */
 const TRICKS = [
   { name: 'BACKFLIP', ax: 'x', s: 1 }, { name: 'FRONT FLIP', ax: 'x', s: -1 }, { name: '360 SPIN', ax: 'y', s: 1 },
@@ -1061,16 +1183,16 @@ function doTrick() {
   trick = { ...tr, p: 0, dur: big ? (tr.n === 2 ? .72 : .62) : .46 };
   tricked = true; SFX.trick();
   if (big) slowT = .32;
-  trickPop(tr.name, '', big);
+  trickPop((ride ? RIDES[ride.k].pre + ' ' : '') + tr.name, '', big);
 }
 function landTrick() {
   if (!trick) return;
   const tr = trick; trick = null;
   combo = comboT > 0 ? combo + 1 : 1; comboT = 3.2;
-  const val = (tr.big ? 15 : 6) * combo * (PU.double > 0 ? 2 : 1);
+  const val = (tr.big ? 15 : 6) * combo * (PU.double > 0 ? 2 : 1) * (ride ? 2 : 1);
   coins += val; coinPop(); SFX.land(combo); run.tricks = (run.tricks || 0) + 1; Meta.mEvent('tricks');
   sparkle(P.x, P.y + 1, -dist, '#ffe08a', 2.4);
-  trickPop(tr.name, combo > 1 ? `COMBO x${combo} &nbsp;+${val}` : `+${val}`, tr.big || combo >= 3);
+  trickPop((ride ? RIDES[ride.k].pre + ' ' : '') + tr.name, combo > 1 ? `COMBO x${combo} &nbsp;+${val}` : `+${val}`, tr.big || combo >= 3);
 }
 function poseTrick(B, dt) {
   if (!trick) return;
@@ -1177,6 +1299,7 @@ function animBoy(dt) {
   if (state === 'run') {
     P.hitT = Math.max(0, P.hitT - dt);
     if (P.hitT > 0) { /* hit reaction */ }
+    else if (ride && ride.k === 'kart') B.anim.single('Driving_Loop', { fade: .15 });
     else if (P.slide > 0 && P.y < .05) B.anim.single('Slide_Loop', { fade: .1, ts: 1.2 });
     else if (P.air) { if (B.anim.name !== 'Jump_Start' || B.anim.cur.time > .25) B.anim.single('Jump_Loop', { fade: .15 }); }
     else B.anim.single('Sprint_Loop', { fade: .14, ts: clamp(speed / 15, .85, 1.35) });
@@ -1254,7 +1377,8 @@ function update(dt) {
   if (state === 'run') {
     P.stumble = Math.max(0, P.stumble - dt / 1.3);
     P.inv = Math.max(0, P.inv - dt);
-    speed = speedAt(dist) * (1 - .4 * P.stumble);
+    speed = speedAt(dist) * (1 - .4 * P.stumble) * rideBoost;
+    updateRide(dt);
     dist += speed * dt;
     gap = Math.min(14, gap + dt * (stateT < 2 ? 2.2 : 1.05));
     P.x = damp(P.x, LANES[P.lane], 16, dt);
@@ -1271,12 +1395,12 @@ function update(dt) {
       let hit = false, crash = false;
       if (o.type === 'rock') hit = P.y < .62;
       else if (o.type === 'goat') hit = P.y < .9;
-      else if (o.type === 'branch') hit = !(P.slide > 0 && P.y < .3);
+      else if (o.type === 'branch') hit = !((P.slide > 0 || (ride && ride.k === 'kart')) && P.y < .3);
       else if (o.type === 'cart') crash = P.y < 1.45;
       else crash = P.y < 1.35;
       if (!hit && !crash) continue;
       o.hit = true;
-      if (GOD || P.inv > 0 || absorb()) continue;
+      if (GOD || P.inv > 0 || breakRide() || absorb()) continue;
       if (crash) { caught(); break; }
       stumble(); if (state !== 'run') break;
     }
@@ -1301,8 +1425,9 @@ function update(dt) {
     for (const p of track.picks) {
       if (p.taken || Math.abs(p.z - pz) > 1) continue;
       if (Math.abs(LANES[p.lane] - P.x) < .9 && P.y < 2.6) {
-        p.taken = true; p.g.visible = false; flash(.25); sparkle(p.g.position.x, p.g.position.y, p.g.position.z, p.kind === 'bag' ? '#ffcf5a' : Meta.UPG[p.kind].color, 2.2); camDip = -.25;
+        p.taken = true; p.g.visible = false; flash(.25); sparkle(p.g.position.x, p.g.position.y, p.g.position.z, p.kind === 'bag' ? '#ffcf5a' : p.kind.startsWith('ride:') ? RIDES[p.kind.slice(5)].color : Meta.UPG[p.kind].color, 2.2); camDip = -.25;
         if (p.kind === 'bag') { S.bags++; run.bags++; save(); SFX.bag(); Meta.toast('Mystery bag!', '💰'); Meta.mEvent('bags'); }
+        else if (p.kind.startsWith('ride:')) startRide(p.kind.slice(5));
         else activate(p.kind);
       }
     }
@@ -1455,6 +1580,7 @@ requestAnimationFrame(frame);
     buildCharacters({ boy: boyG, hag: hagG, mom: momG, hairBuzz, hairLong, browR, browF });
     if (Q.has('test') && Q.get('give')) { S.bank += +Q.get('give'); S.bags += 3; }
     if (Q.has('test') && Q.get('lvl')) S.level = +Q.get('lvl');
+    buildRides();
     if (S.outfit !== 'classic') applyOutfit(S.outfit);
     reset();
     document.body.classList.toggle('clean', !!S.set.clean);
@@ -1467,6 +1593,7 @@ requestAnimationFrame(frame);
     if (AUTO) setTimeout(() => {
       start();
       if (AUTO === 'caught' || AUTO === 'revive') setTimeout(() => { gap = 3; stumble(); }, 1500);
+      if (Q.get('ride')) setTimeout(() => startRide(Q.get('ride')), 900);
       if (AUTO === 'pups') setTimeout(() => { activate('magnet'); activate('shield'); activate('double'); }, 1200);
     }, 300);
   } catch (err) {
