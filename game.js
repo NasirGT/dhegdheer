@@ -771,7 +771,7 @@ function applyAudio() {
   musG.gain.value = S.set.music ? 1 : 0;
 }
 function initAudio() {
-  if (AC) { AC.resume(); return; }
+  if (AC) { AC.resume(); startTrack(); return; }
   AC = new (window.AudioContext || window.webkitAudioContext)();
   master = AC.createGain(); master.gain.value = .7; master.connect(AC.destination);
   sfxG = AC.createGain(); sfxG.connect(master);
@@ -782,25 +782,28 @@ function initAudio() {
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   setInterval(scheduler, 25);
 }
-/* ---- real soundtrack (looped), muffled when not running ---- */
-let trackBuf = null, trackSrc = null, trackGain, trackLP, trackData = null;
-fetch('assets/audio/dhegdheer_song.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => { trackData = b; startTrack(); }).catch(() => {});
+/* ---- real soundtrack: streamed <audio> (plays even with iPhone silent switch), muffled when not running ---- */
+let trackEl = null, trackGain, trackLP, trackBuf = null;
 function startTrack() {
-  if (!AC || !trackData || trackSrc) return;
-  const data = trackData; trackData = null;
-  AC.decodeAudioData(data).then(buf => {
-    trackBuf = buf;
-    trackLP = AC.createBiquadFilter(); trackLP.type = 'lowpass'; trackLP.frequency.value = 900;
-    trackGain = AC.createGain(); trackGain.gain.value = 0;
-    trackSrc = AC.createBufferSource(); trackSrc.buffer = buf; trackSrc.loop = true;
-    trackSrc.connect(trackLP); trackLP.connect(trackGain); trackGain.connect(musG); trackSrc.start();
-  }).catch(() => {});
+  if (trackEl) { if (trackEl.paused) trackEl.play().catch(() => {}); return; }
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  trackEl = new Audio('assets/audio/dhegdheer_song.mp3'); trackEl.loop = true; trackEl.preload = 'auto'; trackEl.crossOrigin = 'anonymous';
+  try {
+    const src = AC.createMediaElementSource(trackEl);
+    trackLP = AC.createBiquadFilter(); trackLP.type = 'lowpass'; trackLP.frequency.value = 1400;
+    trackGain = AC.createGain(); trackGain.gain.value = .5;
+    src.connect(trackLP); trackLP.connect(trackGain); trackGain.connect(musG);
+  } catch (e) { trackGain = null; }
+  trackBuf = true; // stop the old synth loop
+  trackEl.play().catch(() => {});
 }
 function mixTrack() {
-  if (!trackGain) return;
+  if (!trackEl) return;
+  if (trackEl.paused && S.set.music) trackEl.play().catch(() => {});
+  if (!trackGain) { trackEl.volume = S.set.music ? 1 : 0; return; }
   const live = musicOn && !paused, tt = AC.currentTime;
-  trackGain.gain.setTargetAtTime(live ? .85 : .32, tt, .25);
-  trackLP.frequency.setTargetAtTime(live ? 18000 : 750, tt, .2);
+  trackGain.gain.setTargetAtTime(live ? 1 : .5, tt, .25);
+  trackLP.frequency.setTargetAtTime(live ? 18000 : 1400, tt, .2);
 }
 function tone(f, dur, type = 'sine', vol = .2, slide = 0, when = 0, bus = sfxG) {
   if (!AC) return;
@@ -1048,6 +1051,7 @@ addEventListener('keydown', e => {
   if (k) { e.preventDefault(); act(k); }
 });
 let tx = 0, ty = 0, swiped = false;
+for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, () => initAudio(), { passive: true });
 addEventListener('touchstart', e => { const p = e.touches[0]; tx = p.clientX; ty = p.clientY; swiped = false; }, { passive: true });
 addEventListener('touchmove', e => {
   if (swiped || state !== 'run') return;
