@@ -9,7 +9,7 @@ const DEF = {
   outfits: ['classic'], outfit: 'classic',
   missions: [], mTier: 0,
   daily: { last: '', streak: 0 },
-  set: { sfx: true, music: true, hq: true, shake: true },
+  set: { sfx: true, music: true, hq: true, shake: true, clean: false },
 };
 function merge(a, b) {
   for (const k in b) {
@@ -60,6 +60,7 @@ const MT = {
   dist_run: { text: n => `Run ${n} m in one run`, base: 500, step: 200, run: true, icon: '🏃' },
   clean_run: { text: n => `Run ${n} m without tripping`, base: 300, step: 120, run: true, icon: '✨' },
   jumps: { text: n => `Jump ${n} times`, base: 25, step: 12, icon: '⬆️' },
+  tricks: { text: n => `Do ${n} air tricks`, base: 6, step: 4, icon: '🤸' },
   slides: { text: n => `Slide ${n} times`, base: 15, step: 8, icon: '⬇️' },
   power: { text: n => `Grab ${n} power-ups`, base: 3, step: 2, icon: '⚡' },
   bags: { text: n => `Find ${n} mystery bag${n > 1 ? 's' : ''}`, base: 1, step: 1, icon: '💰' },
@@ -226,7 +227,7 @@ function missions() {
 function settings() {
   const T = (k, label, sub = '') => `<label class="tog"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" data-set="${k}" ${S.set[k] ? 'checked' : ''}><i></i></label>`;
   openPanel('SETTINGS', `<div class="list">
-    ${T('sfx', 'Sound effects')}${T('music', 'Music')}${T('shake', 'Camera shake')}${T('hq', 'High graphics', 'Turn off if the game is slow (reloads)')}
+    ${T('sfx', 'Sound effects')}${T('music', 'Music')}${T('shake', 'Camera shake')}${T('clean', 'Clean screen', 'Hide coins &amp; buttons for recording videos (Esc / P still pauses)')}${T('hq', 'High graphics', 'Turn off if the game is slow (reloads)')}
     </div>
     <button id="resetP" class="ghost">Reset progress</button>
     <p class="hint credits">Characters &amp; animations: Quaternius (CC0) · Sky, ground &amp; rocks: Poly Haven (CC0)<br>Made with three.js</p>`, 'settings');

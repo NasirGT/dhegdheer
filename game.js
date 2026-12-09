@@ -832,6 +832,8 @@ const SFX = {
   shieldBreak: () => { noise(.35, .3, 2500, now()); tone(900, .3, 'triangle', .1, .3); },
   click: () => tone(900, .05, 'square', .04),
   buy: () => { tone(1046, .1, 'square', .06); tone(1568, .18, 'square', .06, 0, .08); },
+  trick: () => { noise(.28, .14, 900, now()); tone(330, .25, 'triangle', .1, 2.2); },
+  land: c => [0, 4, 7, 12].slice(0, Math.min(4, 1 + c)).forEach((n, i) => tone(523 * Math.pow(2, n / 12) * (1 + Math.min(c, 8) * .03), .16, 'triangle', .12, 0, i * .06)),
   shake: () => { for (let i = 0; i < 6; i++) noise(.06, .12, 1500, now() + i * .13); },
   reward: () => [523, 784, 1046, 1318].forEach((f, i) => tone(f, .25, 'triangle', .12, 0, i * .08)),
   jackpot: () => [523, 659, 784, 1046, 1318, 1568, 2093].forEach((f, i) => tone(f, .3, 'square', .06, 0, i * .07)),
@@ -894,6 +896,7 @@ function setHome() {
 }
 
 function reset() {
+  trick = null; tricked = false; combo = 0; comboT = 0; slowT = 0;
   FINISH = Meta.levelDist(S.level);
   lvlBoost = Math.min(4, (S.level - 1) * .4);
   setHome();
@@ -1000,6 +1003,7 @@ function absorb() {
 function stumble() {
   run.lastHit = dist;
   if (gap < 7.5) return caught();
+  if (trick) { trick = null; } combo = 0; comboT = 0;
   P.stumble = 1; P.hitT = .38; gap = 2.6; shake = .35; SFX.hit();
   boy.anim.single('Hit_Chest', { loop: false, fade: .08, ts: 1.6 });
   puff(P.x, .3, -dist, 2); puff(P.x, .3, -dist, 2);
@@ -1015,11 +1019,56 @@ function resumeGame() {
   countT = 3; lastCount = 4; ui.count.classList.remove('hide');
 }
 
+/* ================= air tricks ================= */
+const TRICKS = [
+  { name: 'BACKFLIP', ax: 'x', s: 1 }, { name: 'FRONT FLIP', ax: 'x', s: -1 }, { name: '360 SPIN', ax: 'y', s: 1 },
+  { name: 'CARTWHEEL', ax: 'z', s: 1 }, { name: 'SIDE FLIP', ax: 'z', s: -1 }, { name: 'CORKSCREW', ax: 'xy', s: 1 },
+  { name: 'DOUBLE BACKFLIP', ax: 'x', s: 1, n: 2, big: 1 }, { name: '720 SPIN', ax: 'y', s: -1, n: 2, big: 1 }, { name: 'DHEGDHEER DODGE', ax: 'xyz', s: 1, n: 1, big: 1 },
+];
+let trick = null, tricked = false, combo = 0, comboT = 0, slowT = 0;
+const trQ = new THREE.Quaternion(), tq2 = new THREE.Quaternion(), trV = new THREE.Vector3(), AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+const trickEl = document.getElementById('trick');
+function trickPop(main, sub, big) {
+  trickEl.innerHTML = `<b>${main}</b>${sub ? `<i>${sub}</i>` : ''}`;
+  trickEl.className = ''; void trickEl.offsetWidth; trickEl.className = big ? 'show big' : 'show';
+}
+function doTrick() {
+  if (!P.air || trick || tricked) return;
+  const big = PU.boots > 0 || P.y > 2.2, pool = TRICKS.filter(t => big || !t.big);
+  const tr = pool[(Math.random() * pool.length) | 0];
+  P.vy = Math.max(P.vy, big ? 9.5 : 7.5);
+  trick = { ...tr, p: 0, dur: big ? (tr.n === 2 ? .72 : .62) : .46 };
+  tricked = true; SFX.trick();
+  if (big) slowT = .32;
+  trickPop(tr.name, '', big);
+}
+function landTrick() {
+  if (!trick) return;
+  const tr = trick; trick = null;
+  combo = comboT > 0 ? combo + 1 : 1; comboT = 3.2;
+  const val = (tr.big ? 15 : 6) * combo * (PU.double > 0 ? 2 : 1);
+  coins += val; coinPop(); SFX.land(combo); run.tricks = (run.tricks || 0) + 1; Meta.mEvent('tricks');
+  sparkle(P.x, P.y + 1, -dist, '#ffe08a', 2.4);
+  trickPop(tr.name, combo > 1 ? `COMBO x${combo} &nbsp;+${val}` : `+${val}`, tr.big || combo >= 3);
+}
+function poseTrick(B, dt) {
+  if (!trick) return;
+  trick.p = Math.min(1, trick.p + dt / trick.dur);
+  const p = trick.p, e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2, a = e * Math.PI * 2 * (trick.n || 1) * trick.s;
+  trQ.identity();
+  for (const k of trick.ax) trQ.multiply(tq2.setFromAxisAngle(AX[k], k === 'y' ? a : a));
+  B.wrap.quaternion.premultiply(trQ);
+  trV.set(0, .95, 0).applyQuaternion(trQ);
+  B.wrap.position.set(P.x - trV.x, P.y + .95 - trV.y, -dist - trV.z);
+  if (p >= 1) landTrick();
+}
+
 /* ================= input ================= */
 function act(a) {
   if (state !== 'run' || paused) return;
   if (a === 'left' && P.lane > 0) P.lane--;
   if (a === 'right' && P.lane < 2) P.lane++;
+  if (a === 'up' && P.y >= .05) doTrick();
   if (a === 'up' && P.y < .05) {
     const big = PU.boots > 0;
     P.vy = big ? 15.5 : 10.8; P.slide = 0; P.air = true; big ? SFX.bigjump() : SFX.jump();
@@ -1110,7 +1159,8 @@ function animBoy(dt) {
     else if (P.slide > 0 && P.y < .05) B.anim.single('Slide_Loop', { fade: .1, ts: 1.2 });
     else if (P.air) { if (B.anim.name !== 'Jump_Start' || B.anim.cur.time > .25) B.anim.single('Jump_Loop', { fade: .15 }); }
     else B.anim.single('Sprint_Loop', { fade: .14, ts: clamp(speed / 15, .85, 1.35) });
-    B.wrap.rotation.z = damp(B.wrap.rotation.z, (LANES[P.lane] - P.x) * .06, 10, dt);
+    P.lean = damp(P.lean || 0, (LANES[P.lane] - P.x) * .06, 10, dt); B.wrap.rotation.set(0, Math.PI, P.lean);
+    poseTrick(B, dt);
     if (!P.air && P.slide <= 0) { dustT -= dt; if (dustT < 0) { dustT = .08; puff(P.x, .1, -dist + .3); } }
   } else if (state === 'caught' || state === 'revive') {
     B.wrap.rotation.y = damp(B.wrap.rotation.y, 0, 5, dt);
@@ -1188,8 +1238,9 @@ function update(dt) {
     gap = Math.min(14, gap + dt * (stateT < 2 ? 2.2 : 1.05));
     P.x = damp(P.x, LANES[P.lane], 16, dt);
     P.vy -= 34 * dt; P.y = Math.max(0, P.y + P.vy * dt);
-    if (P.y === 0) { if (P.air) { P.air = false; puff(P.x, .1, -dist, 1.5); camDip = Math.min(camDip, -.12); } P.vy = 0; }
+    if (P.y === 0) { if (P.air) { P.air = false; landTrick(); tricked = false; puff(P.x, .1, -dist, 1.5); camDip = Math.min(camDip, -.12); } P.vy = 0; }
     P.slide = Math.max(0, P.slide - dt);
+    if (!P.air && comboT > 0) comboT -= dt;
     const pz = -dist;
     // obstacles
     for (const o of track.obs) {
@@ -1329,7 +1380,8 @@ function frame(nowMs) {
     if (n !== lastCount && n > 0) { lastCount = n; ui.count.textContent = n; SFX.count(); }
     if (countT <= 0) { countT = 0; paused = false; musicOn = true; ui.count.classList.add('hide'); SFX.go(); }
   }
-  if (!paused) { if (SIM) for (let i = 0; i < SIM; i++) update(1 / 60); else update(dt); }
+  let sdt = dt; if (slowT > 0) { slowT -= dt; sdt = dt * .45; }
+  if (!paused) { if (SIM) for (let i = 0; i < SIM; i++) update(1 / 60); else update(sdt); }
   if (ready) composer.render();
   if (Q.has('debug') && ready) document.body.dataset.dbg = JSON.stringify({ state, dist: +dist.toFixed(1), coins, PU, bank: S.bank, bags: S.bags, level: S.level, picks: track.picks.length, cam: camera.position.toArray().map(v => +v.toFixed(1)), anim: boy.anim.name });
 }
@@ -1365,7 +1417,8 @@ requestAnimationFrame(frame);
     if (Q.has('test') && Q.get('lvl')) S.level = +Q.get('lvl');
     if (S.outfit !== 'classic') applyOutfit(S.outfit);
     reset();
-    Meta.initMenus({ onOutfit: applyOutfit, onSettings: applyAudio, sfx: k => { initAudio(); SFX[k] && SFX[k](); } });
+    document.body.classList.toggle('clean', !!S.set.clean);
+    Meta.initMenus({ onOutfit: applyOutfit, onSettings: () => { applyAudio(); document.body.classList.toggle('clean', !!S.set.clean); }, sfx: k => { initAudio(); SFX[k] && SFX[k](); } });
     ready = true;
     $('loading').classList.add('hide'); ui.menu.classList.remove('hide');
     const pnl = Q.get('panel');
