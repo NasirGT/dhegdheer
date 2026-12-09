@@ -782,28 +782,24 @@ function initAudio() {
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   setInterval(scheduler, 25);
 }
-/* ---- real soundtrack: streamed <audio> (plays even with iPhone silent switch), muffled when not running ---- */
-let trackEl = null, trackGain, trackLP, trackBuf = null;
+/* ---- real soundtrack: plain <audio> element (most reliable on phones, ignores iPhone silent switch) ---- */
+let trackEl = null, trackBuf = null, trackVol = 0;
 function startTrack() {
-  if (trackEl) { if (trackEl.paused) trackEl.play().catch(() => {}); return; }
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-  trackEl = new Audio('assets/audio/dhegdheer_song.mp3'); trackEl.loop = true; trackEl.preload = 'auto'; trackEl.crossOrigin = 'anonymous';
-  try {
-    const src = AC.createMediaElementSource(trackEl);
-    trackLP = AC.createBiquadFilter(); trackLP.type = 'lowpass'; trackLP.frequency.value = 1400;
-    trackGain = AC.createGain(); trackGain.gain.value = .5;
-    src.connect(trackLP); trackLP.connect(trackGain); trackGain.connect(musG);
-  } catch (e) { trackGain = null; }
-  trackBuf = true; // stop the old synth loop
-  trackEl.play().catch(() => {});
+  if (!trackEl) {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    trackEl = document.createElement('audio'); trackEl.src = 'assets/audio/dhegdheer_song.mp3';
+    trackEl.loop = true; trackEl.preload = 'auto'; trackEl.setAttribute('playsinline', ''); trackEl.volume = .45;
+    document.body.appendChild(trackEl); trackBuf = true; // stop the old synth loop
+  }
+  if (S.set.music && trackEl.paused) trackEl.play().catch(() => {});
 }
 function mixTrack() {
+  if (Q.has('adbg')) document.body.dataset.aud = [AC && AC.state, trackEl && trackEl.paused, trackEl && trackEl.currentTime.toFixed(1), trackEl && trackEl.readyState, trackEl && trackEl.error && trackEl.error.code, S.set.music].join('|');
   if (!trackEl) return;
-  if (trackEl.paused && S.set.music) trackEl.play().catch(() => {});
-  if (!trackGain) { trackEl.volume = S.set.music ? 1 : 0; return; }
-  const live = musicOn && !paused, tt = AC.currentTime;
-  trackGain.gain.setTargetAtTime(live ? 1 : .5, tt, .25);
-  trackLP.frequency.setTargetAtTime(live ? 18000 : 1400, tt, .2);
+  if (!S.set.music) { if (!trackEl.paused) trackEl.pause(); return; }
+  if (trackEl.paused) trackEl.play().catch(() => {});
+  const want = musicOn && !paused ? 1 : .45;
+  trackVol += (want - trackVol) * .08; try { trackEl.volume = Math.min(1, Math.max(0, trackVol)); } catch (e) {}
 }
 function tone(f, dur, type = 'sine', vol = .2, slide = 0, when = 0, bus = sfxG) {
   if (!AC) return;
