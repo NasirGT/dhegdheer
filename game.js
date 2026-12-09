@@ -30,54 +30,57 @@ const $ = id => document.getElementById(id);
 /* ================= renderer / scene ================= */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(HQ ? Math.min(devicePixelRatio, MOBILE ? 1.5 : 2) : Math.min(devicePixelRatio, 1));
+let PR = HQ ? Math.min(devicePixelRatio, MOBILE ? 1.25 : 1.75) : Math.min(devicePixelRatio, 1);
+renderer.setPixelRatio(PR);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
-const FOG = new THREE.Color('#b5a284');
-scene.fog = new THREE.Fog(FOG, 35, 175);
+const FOG = new THREE.Color('#c8c6bb');
+scene.fog = new THREE.Fog(FOG, 45, 200);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
 
-// sun in the photo sky sits at u≈0.597, ~14° up. Rotate sky so the sun is ahead-left of the road (-Z).
-const SKY_ROT = -2.5;
+// bright afternoon sky: sun at u≈0.605, ~40° up. Rotate so the sun is behind-right of the camera (front-lit scene).
+const SKY_U = 0.605, SKY_EL = 0.70;
+const SKY_ROT = (SKY_U - .5) * Math.PI * 2 - (Math.PI / 2 - .55);
 scene.backgroundRotation.set(0, SKY_ROT, 0);
 scene.environmentRotation.set(0, SKY_ROT, 0);
-const sunAz = (0.597 - 0.5) * Math.PI * 2 - SKY_ROT;
-const SUN_DIR = new THREE.Vector3(Math.cos(sunAz) * Math.cos(.25), Math.sin(.25), Math.sin(sunAz) * Math.cos(.25)).normalize();
+const sunAz = (SKY_U - 0.5) * Math.PI * 2 - SKY_ROT;
+const SUN_DIR = new THREE.Vector3(Math.cos(sunAz) * Math.cos(SKY_EL), Math.sin(SKY_EL), Math.sin(sunAz) * Math.cos(SKY_EL)).normalize();
 
-const sun = new THREE.DirectionalLight('#ffd2a1', 3.0);
+const sun = new THREE.DirectionalLight('#fff0d8', 3.1);
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(HQ && !MOBILE ? 2048 : 1024);
+if (!HQ) renderer.shadowMap.type = THREE.PCFShadowMap;
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 120 });
 sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
-const fill = new THREE.HemisphereLight('#bcd3ff', '#5a3d28', 0.35);
+const fill = new THREE.HemisphereLight('#d4e4ff', '#a88560', 0.9);
 scene.add(fill);
 
 // post
-const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: HQ ? (MOBILE ? 2 : 4) : 0 });
+const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: HQ && !MOBILE ? 4 : 0 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 0.86);
-if (HQ) composer.addPass(bloom);
+if (HQ && !MOBILE) composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({ // filmic grade: warm highlights, teal-ish shadows, vignette, fine grain
-  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uGrain: { value: HQ ? .035 : 0 } },
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uGrain: { value: HQ ? .02 : 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uT; uniform float uGrain; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uT) * 43758.5453); }
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(.299,.587,.114));
-      c = mix(c, c * vec3(.92,1.0,1.06), (1. - smoothstep(.0,.45,l)) * .5);
-      c = mix(c, c * vec3(1.07,1.0,.9), smoothstep(.45,1.,l) * .55);
-      c = mix(vec3(l), c, 1.08);
-      c = (c - .5) * 1.06 + .5;
-      vec2 d = vUv - .5; c *= 1. - dot(d, d) * .55;
+      c += (1. - smoothstep(.0,.35,l)) * .025;
+      c = mix(c, c * vec3(1.04,1.0,.95), smoothstep(.45,1.,l) * .4);
+      c = mix(vec3(l), c, 1.12);
+      c = (c - .5) * 1.04 + .5;
+      vec2 d = vUv - .5; c *= 1. - dot(d, d) * .22;
       c += (h(vUv * 1000.) - .5) * uGrain;
       gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
     }`
@@ -123,7 +126,7 @@ function canvasTex(w, h, draw, rx = 1, ry = 1) {
 /* ================= ground + road ================= */
 const gd = tex('assets/env/tex/dry_ground_01_diff.jpg'), gr = tex('assets/env/tex/dry_ground_01_rough.jpg', false);
 gd.repeat.set(80, (MAXFIN + 600) / 6.25); gr.repeat.copy(gd.repeat);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, MAXFIN + 600), new THREE.MeshStandardMaterial({ map: gd, roughnessMap: gr, color: '#d9a27a', roughness: 1 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, MAXFIN + 600), new THREE.MeshStandardMaterial({ map: gd, roughnessMap: gr, color: '#e6c09a', roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, -MAXFIN / 2 - 100);
 ground.receiveShadow = true;
 scene.add(ground);
@@ -139,7 +142,7 @@ const rd = tex('assets/env/tex/red_laterite_soil_stones_diff.jpg'), rn = tex('as
 for (const tx of [rd, rn, rr]) tx.repeat.set(2, ROAD_LEN / 4.3);
 const road = new THREE.Mesh(new THREE.PlaneGeometry(9.4, ROAD_LEN), new THREE.MeshStandardMaterial({
   map: rd, normalMap: rn, roughnessMap: rr, alphaMap: roadAlpha, transparent: true, depthWrite: false,
-  color: '#e6a184', normalScale: new THREE.Vector2(1.2, 1.2), polygonOffset: true, polygonOffsetFactor: -2
+  color: '#d6a48c', normalScale: new THREE.Vector2(1.2, 1.2), polygonOffset: true, polygonOffsetFactor: -2
 }));
 road.rotation.x = -Math.PI / 2; road.position.set(0, 0.015, -ROAD_LEN / 2 + 20);
 road.receiveShadow = true; road.renderOrder = 1;
@@ -181,7 +184,7 @@ function makeGrassTile(count, len) {
   return im;
 }
 const GRASS_LEN = 90;
-const grassTiles = [0, 1].map(() => { const tl = makeGrassTile(HQ ? (MOBILE ? 6000 : 13000) : 3500, GRASS_LEN); scene.add(tl); return tl; });
+const grassTiles = [0, 1].map(() => { const tl = makeGrassTile(HQ ? (MOBILE ? 4500 : 11000) : 3000, GRASS_LEN); scene.add(tl); return tl; });
 
 /* ================= acacia trees (smooth trunk + leaf cards) ================= */
 const leafTex = canvasTex(256, 256, (g, w, h) => {
@@ -1371,6 +1374,24 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 let last = performance.now();
+/* ---- auto quality: if the device can't keep up, step down until it can ---- */
+let perfLvl = 0, perfAcc = 0, perfN = 0, perfWait = 3;
+function perfWatch(dt) {
+  if (state !== 'run' || paused || SIM || Q.has('noauto')) return;
+  if (perfWait > 0) { perfWait -= dt; return; }
+  perfAcc += dt; perfN++;
+  if (perfAcc < 2.5) return;
+  const fps = perfN / perfAcc; perfAcc = 0; perfN = 0;
+  if (fps < 48 && perfLvl < 4) { perfLvl++; perfWait = 1.5; degrade(perfLvl); }
+}
+function degrade(l) {
+  if (l === 1) { composer.passes.includes(bloom) && composer.removePass(bloom); grade.uniforms.uGrain.value = 0; PR = Math.min(PR, 1.25); }
+  if (l === 2) { PR = 1; for (const tl of grassTiles) tl.count = Math.floor(tl.count * .55); sun.shadow.mapSize.setScalar(1024); sun.shadow.map && (sun.shadow.map.dispose(), sun.shadow.map = null); }
+  if (l === 3) { PR = Math.min(PR, .85); renderer.shadowMap.type = THREE.PCFShadowMap; for (const tl of grassTiles) tl.count = Math.floor(tl.count * .6); }
+  if (l === 4) { PR = .7; renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material && o.material.needsUpdate !== undefined) o.material.needsUpdate = true; }); }
+  renderer.setPixelRatio(PR); resize();
+  if (Q.has('debug')) console.log('perf level', l);
+}
 function frame(nowMs) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (nowMs - last) / 1000); last = nowMs;
@@ -1382,7 +1403,8 @@ function frame(nowMs) {
   }
   let sdt = dt; if (slowT > 0) { slowT -= dt; sdt = dt * .45; }
   if (!paused) { if (SIM) for (let i = 0; i < SIM; i++) update(1 / 60); else update(sdt); }
-  if (ready) composer.render();
+  if (ready) { if (perfLvl >= 3) renderer.render(scene, camera); else composer.render(); }
+  perfWatch(dt);
   if (Q.has('debug') && ready) document.body.dataset.dbg = JSON.stringify({ state, dist: +dist.toFixed(1), coins, PU, bank: S.bank, bags: S.bags, level: S.level, picks: track.picks.length, cam: camera.position.toArray().map(v => +v.toFixed(1)), anim: boy.anim.name });
 }
 requestAnimationFrame(frame);
@@ -1391,11 +1413,11 @@ requestAnimationFrame(frame);
   try {
     new RGBELoader(manager).load('assets/env/sky.hdr', hdr => {
       hdr.mapping = THREE.EquirectangularReflectionMapping;
-      scene.environment = hdr; scene.environmentIntensity = .75;
+      scene.environment = hdr; scene.environmentIntensity = 1.0;
     });
     const bg = texLoader.load('assets/env/sky.jpg');
     bg.mapping = THREE.EquirectangularReflectionMapping; bg.colorSpace = THREE.SRGBColorSpace;
-    scene.background = bg; scene.backgroundIntensity = .95;
+    scene.background = bg; scene.backgroundIntensity = 1.0;
     const C = 'assets/chars/', E = 'assets/env/';
     const [boyG, hagG, momG, hairBuzz, hairLong, browR, browF, an1, an2, boulder, shrub, branches] = await Promise.all([
       load(C + 'boy.gltf'), load(C + 'hag.gltf'), load(C + 'mom.gltf'), load(C + 'Hair_Buzzed.gltf'), load(C + 'Hair_Long.gltf'),
