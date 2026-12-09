@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#2a1a2e">
+<meta name="description" content="Dhegdheer: Run Home. Escape the long-eared lady of Somali folklore and run home across the savanna.">
 <title>Dhegdheer: Run Home</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,35 +16,88 @@
 <canvas id="c"></canvas>
 <div id="vig"></div>
 <div id="grade"></div>
+<div id="flash"></div>
 
+<!-- in-run HUD -->
 <div id="hud" class="hide">
-  <div class="coins"><i class="coin-ic"></i><span id="coins">0</span></div>
+  <div class="hudL">
+    <div class="coins"><i class="coin-ic"></i><span id="coins">0</span></div>
+    <div id="pups" class="pups"></div>
+  </div>
   <div class="prog">
     <div class="track"><div id="pfill" class="pfill"></div><div id="pd" class="pd"></div><div id="pk" class="pk"></div><div class="ph"></div></div>
     <div id="left" class="left">2000 m to home</div>
   </div>
-  <button id="mute" class="mute" aria-label="Sound">&#9835;</button>
+  <button id="pause" class="rbtn" aria-label="Pause">&#10074;&#10074;</button>
 </div>
 
+<!-- title / menu -->
 <div id="title" class="screen">
+  <div class="topbar">
+    <div class="pill"><i class="coin-ic"></i><span id="bank">0</span></div>
+    <div class="pill"><i class="bag-ic">💰</i><span id="bagN">0</span></div>
+    <span class="grow"></span>
+    <button id="bSet" class="rbtn" aria-label="Settings">⚙</button>
+  </div>
   <div class="logo">DHEG<span>DHEER</span></div>
   <p class="tag">She hears everything. Run home before she catches you.</p>
+  <p id="lvlT" class="lvl"></p>
   <div id="loading" class="loading"><div class="lbar"><div id="loadbar"></div></div><span>Loading the savanna...</span></div>
-  <button id="play" class="btn hide">PLAY</button>
-  <p class="how"><b>Swipe</b> or <b>&larr; &rarr;</b> to switch lanes &middot; <b>&uarr;</b> jump &middot; <b>&darr;</b> slide</p>
+  <div id="menu" class="menu hide">
+    <div class="mrow">
+      <button id="bShop" class="mbtn"><i>🛒</i>Shop</button>
+      <button id="bBags" class="mbtn"><i>💰</i>Bags<em id="bagBadge" class="badge hide">0</em></button>
+      <button id="bMiss" class="mbtn"><i>🎯</i>Missions</button>
+      <button id="bDaily" class="mbtn"><i>🎁</i>Daily<em id="dailyBadge" class="badge hide">!</em></button>
+    </div>
+    <button id="play" class="btn">PLAY</button>
+  </div>
+  <p class="how"><b>Swipe</b> or <b>&larr; &rarr;</b> lanes &middot; <b>&uarr;</b> jump &middot; <b>&darr;</b> slide &middot; <b>P</b> pause</p>
   <p class="best" id="bestT"></p>
 </div>
 
 <div id="orod" class="orod hide">OROD!<small>RUN!</small></div>
+<div id="count" class="count hide">3</div>
+<div id="toasts" class="toasts"></div>
 
+<!-- pause -->
+<div id="pauseM" class="screen dim hide">
+  <div class="big">PAUSED</div>
+  <button id="resume" class="btn">RESUME</button>
+  <div class="mrow small">
+    <button id="pSet" class="mbtn"><i>⚙</i>Settings</button>
+    <button id="pQuit" class="mbtn"><i>🏠</i>Quit</button>
+  </div>
+</div>
+
+<!-- save me -->
+<div id="revive" class="screen dim hide">
+  <div class="big">SAVE ME?</div>
+  <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle id="ringC" cx="50" cy="50" r="44"/></svg><span>🛡️</span></div>
+  <button id="revYes" class="btn"><i class="coin-ic"></i> <span id="revCost">150</span></button>
+  <p class="hint" id="revHint">Use coins to escape her grip</p>
+  <button id="revNo" class="ghost">No thanks</button>
+</div>
+
+<!-- results -->
 <div id="end" class="screen hide">
   <div class="big" id="endT">SHE CAUGHT YOU!</div>
   <div class="stats">
     <div><b id="endD">0</b><span>meters</span></div>
     <div><b id="endC">0</b><span>coins</span></div>
   </div>
+  <div id="endR" class="rewards"></div>
   <p class="best" id="endB"></p>
   <button id="again" class="btn">TRY AGAIN</button>
+  <button id="home" class="ghost">Menu</button>
+</div>
+
+<!-- shared modal -->
+<div id="panel" class="modal hide">
+  <div class="sheet">
+    <div class="shead"><b id="panelT">SHOP</b><button id="panelX" class="rbtn" aria-label="Close">✕</button></div>
+    <div id="panelB" class="sbody"></div>
+  </div>
 </div>
 
 <script type="module" src="game.js"></script>
