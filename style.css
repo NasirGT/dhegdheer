@@ -204,3 +204,10 @@ button:disabled{opacity:.45;filter:grayscale(.6);cursor:default}
 .daily .btn{margin-top:18px}
 @media (max-height:620px){#title .logo{margin-top:56px;font-size:48px}.tag{display:none}.mbtn{width:64px;padding:6px 0}.mbtn i{font-size:21px}}
 .sbody{touch-action:pan-y}
+
+#speed{position:fixed;inset:-10%;pointer-events:none;opacity:0;transition:opacity .3s;
+  background:repeating-conic-gradient(from 0deg at 50% 42%,rgba(255,240,210,0) 0deg 3.1deg,rgba(255,240,210,.5) 3.1deg 3.4deg);
+  -webkit-mask:radial-gradient(ellipse at 50% 42%,transparent 38%,#000 78%);mask:radial-gradient(ellipse at 50% 42%,transparent 38%,#000 78%);animation:spd .12s steps(2) infinite}
+@keyframes spd{50%{transform:rotate(1.2deg)}}
+.coins.pop{animation:cpop .25s ease-out}
+@keyframes cpop{40%{transform:scale(1.18)}}
