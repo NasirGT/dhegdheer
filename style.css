@@ -1,0 +1,53 @@
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#2a1a2e;font-family:Nunito,system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hide{display:none!important}
+
+#vig{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;
+  background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(150,0,0,.55) 100%)}
+
+/* HUD */
+#hud{position:fixed;left:0;right:0;top:0;padding:max(14px,env(safe-area-inset-top)) 16px 0;display:flex;align-items:flex-start;gap:14px;pointer-events:none}
+.coins{display:flex;align-items:center;gap:8px;background:rgba(20,10,20,.45);backdrop-filter:blur(6px);padding:6px 14px 6px 8px;border-radius:99px;font-family:'Lilita One';font-size:24px;letter-spacing:.5px;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.coin-ic{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3b0,#ffc531 45%,#c98a00);box-shadow:inset 0 0 0 3px rgba(150,95,0,.5)}
+.prog{flex:1;max-width:520px;margin:6px auto 0}
+.track{position:relative;height:12px;border-radius:99px;background:rgba(20,10,20,.45);backdrop-filter:blur(6px)}
+.pfill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:99px;background:linear-gradient(90deg,#4189dd,#7fb6ff)}
+.pk,.pd{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid #fff}
+.pk{background:#4189dd;z-index:2}
+.pd{background:#c21d1d;z-index:1;transition:opacity .3s}
+.ph{position:absolute;right:-12px;top:50%;width:26px;height:26px;margin-top:-15px;
+  background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 1 11h3v10h6v-6h4v6h6V11h3z' fill='%23fff' stroke='%23000' stroke-opacity='.3'/%3E%3C/svg%3E")}
+.left{margin-top:7px;text-align:center;font-weight:900;font-size:14px;letter-spacing:.3px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.mute{pointer-events:auto;width:42px;height:42px;border-radius:50%;border:0;background:rgba(20,10,20,.45);backdrop-filter:blur(6px);color:#fff;font-size:20px;cursor:pointer}
+.mute.off{opacity:.45;text-decoration:line-through}
+
+/* screens */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;
+  background:linear-gradient(180deg,rgba(25,10,30,.15) 0%,rgba(25,10,30,.25) 45%,rgba(25,10,30,.8) 100%)}
+.logo{font-family:'Lilita One';font-size:clamp(52px,11vw,118px);line-height:.9;letter-spacing:2px;color:#fff;
+  text-shadow:0 5px 0 #7a2a12,0 10px 30px rgba(0,0,0,.5);margin-top:4vh}
+#title{justify-content:flex-start;background:linear-gradient(180deg,rgba(25,10,30,.55) 0%,rgba(25,10,30,0) 32%,rgba(25,10,30,0) 62%,rgba(25,10,30,.75) 100%)}
+#title .btn{margin-top:auto}
+#title .how{margin-top:18px}
+.logo span{color:#ffb347}
+.tag{margin-top:14px;font-size:clamp(15px,2.6vw,20px);font-weight:700;opacity:.95;text-shadow:0 2px 8px rgba(0,0,0,.6);max-width:520px}
+.btn{margin-top:26px;font-family:'Lilita One';font-size:30px;letter-spacing:1.5px;color:#3a1a00;border:0;cursor:pointer;
+  padding:14px 64px 12px;border-radius:99px;background:linear-gradient(180deg,#ffe27a,#ffb627);
+  box-shadow:0 6px 0 #b86b00,0 12px 28px rgba(0,0,0,.45);transition:transform .08s}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 #b86b00,0 6px 16px rgba(0,0,0,.45)}
+.how{margin-top:auto;font-size:14px;opacity:.85;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.how b{color:#ffd27a}
+.best{margin-top:10px;font-weight:900;color:#ffd27a;min-height:1em;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+
+.big{font-family:'Lilita One';font-size:clamp(44px,10vw,96px);line-height:.95;text-shadow:0 5px 0 #6e0f0f,0 10px 30px rgba(0,0,0,.5)}
+.big.win{text-shadow:0 5px 0 #1d4f8f,0 10px 30px rgba(0,0,0,.5)}
+.stats{display:flex;gap:34px;margin-top:22px}
+.stats div{display:flex;flex-direction:column}
+.stats b{font-family:'Lilita One';font-size:44px;font-weight:400}
+.stats span{font-size:13px;opacity:.8;text-transform:uppercase;letter-spacing:1.5px}
+
+.orod{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);font-family:'Lilita One';font-size:clamp(70px,16vw,150px);color:#ffb347;
+  text-shadow:0 6px 0 #7a2a12,0 12px 30px rgba(0,0,0,.5);pointer-events:none;text-align:center;line-height:.9;animation:pop 1.6s ease-out forwards}
+.orod small{display:block;font-size:.32em;color:#fff;letter-spacing:4px}
+@keyframes pop{0%{transform:translate(-50%,-50%) scale(.3);opacity:0}15%{transform:translate(-50%,-50%) scale(1.12);opacity:1}25%{transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}

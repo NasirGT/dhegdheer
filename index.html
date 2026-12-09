@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#2a1a2e">
+<title>Dhegdheer: Run Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vig"></div>
+
+<div id="hud" class="hide">
+  <div class="coins"><i class="coin-ic"></i><span id="coins">0</span></div>
+  <div class="prog">
+    <div class="track"><div id="pfill" class="pfill"></div><div id="pd" class="pd"></div><div id="pk" class="pk"></div><div class="ph"></div></div>
+    <div id="left" class="left">2000 m to home</div>
+  </div>
+  <button id="mute" class="mute" aria-label="Sound">&#9835;</button>
+</div>
+
+<div id="title" class="screen">
+  <div class="logo">DHEG<span>DHEER</span></div>
+  <p class="tag">She hears everything. Run home before she catches you.</p>
+  <button id="play" class="btn">PLAY</button>
+  <p class="how"><b>Swipe</b> or <b>&larr; &rarr;</b> to switch lanes &middot; <b>&uarr;</b> jump &middot; <b>&darr;</b> slide</p>
+  <p class="best" id="bestT"></p>
+</div>
+
+<div id="orod" class="orod hide">OROD!<small>RUN!</small></div>
+
+<div id="end" class="screen hide">
+  <div class="big" id="endT">SHE CAUGHT YOU!</div>
+  <div class="stats">
+    <div><b id="endD">0</b><span>meters</span></div>
+    <div><b id="endC">0</b><span>coins</span></div>
+  </div>
+  <p class="best" id="endB"></p>
+  <button id="again" class="btn">TRY AGAIN</button>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
