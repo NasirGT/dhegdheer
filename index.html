@@ -9,11 +9,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="vig"></div>
+<div id="grade"></div>
 
 <div id="hud" class="hide">
   <div class="coins"><i class="coin-ic"></i><span id="coins">0</span></div>
@@ -27,7 +28,8 @@
 <div id="title" class="screen">
   <div class="logo">DHEG<span>DHEER</span></div>
   <p class="tag">She hears everything. Run home before she catches you.</p>
-  <button id="play" class="btn">PLAY</button>
+  <div id="loading" class="loading"><div class="lbar"><div id="loadbar"></div></div><span>Loading the savanna...</span></div>
+  <button id="play" class="btn hide">PLAY</button>
   <p class="how"><b>Swipe</b> or <b>&larr; &rarr;</b> to switch lanes &middot; <b>&uarr;</b> jump &middot; <b>&darr;</b> slide</p>
   <p class="best" id="bestT"></p>
 </div>
