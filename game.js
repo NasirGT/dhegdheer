@@ -138,11 +138,11 @@ const roadAlpha = canvasTex(64, 4, (g, w, h) => {
   g.fillStyle = grd; g.fillRect(0, 0, w, h);
 });
 roadAlpha.colorSpace = THREE.NoColorSpace;
-const rd = tex('assets/env/tex/red_laterite_soil_stones_diff.jpg'), rn = tex('assets/env/tex/red_laterite_soil_stones_nor.jpg', false), rr = tex('assets/env/tex/red_laterite_soil_stones_rough.jpg', false);
-for (const tx of [rd, rn, rr]) tx.repeat.set(2, ROAD_LEN / 4.3);
+const rd = tex('assets/env/tex/gravel_road_diff.jpg'), rn = tex('assets/env/tex/gravel_road_nor.jpg', false), rr = tex('assets/env/tex/gravel_road_rough.jpg', false);
+for (const tx of [rd, rn, rr]) tx.repeat.set(2.2, ROAD_LEN / 4.3);
 const road = new THREE.Mesh(new THREE.PlaneGeometry(9.4, ROAD_LEN), new THREE.MeshStandardMaterial({
   map: rd, normalMap: rn, roughnessMap: rr, alphaMap: roadAlpha, transparent: true, depthWrite: false,
-  color: '#d6a48c', normalScale: new THREE.Vector2(1.2, 1.2), polygonOffset: true, polygonOffsetFactor: -2
+  color: '#f4e2d0', normalScale: new THREE.Vector2(1.2, 1.2), polygonOffset: true, polygonOffsetFactor: -2
 }));
 road.rotation.x = -Math.PI / 2; road.position.set(0, 0.015, -ROAD_LEN / 2 + 20);
 road.receiveShadow = true; road.renderOrder = 1;
@@ -213,30 +213,44 @@ function tube(points, r0, r1) {
   g.computeVertexNormals();
   return g;
 }
-function acacia(big = 1) {
-  const g = new THREE.Group();
-  const h = rand(3, 4.6) * big, lean = rand(-.5, .5);
-  const top = new THREE.Vector3(lean, h, rand(-.3, .3));
-  add(g, tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(lean * .2, h * .4, 0), new THREE.Vector3(lean * .6, h * .75, 0), top], .2 * big, .09 * big), barkMat);
-  const nb = 3 + (Math.random() * 2 | 0);
-  for (let i = 0; i < nb; i++) {
-    const a = i / nb * Math.PI * 2 + rand(-.4, .4), L = rand(1.2, 2.2) * big;
-    const end = top.clone().add(new THREE.Vector3(Math.cos(a) * L, rand(.5, 1.1), Math.sin(a) * L));
-    add(g, tube([top.clone().add(new THREE.Vector3(0, -.4, 0)), top.clone().lerp(end, .5).add(new THREE.Vector3(0, .2, 0)), end], .08 * big, .03), barkMat);
+const acTex = canvasTex(256, 256, (g, w, h) => { // fine acacia leaflets in a soft clump
+  g.clearRect(0, 0, w, h);
+  for (let i = 0; i < 1400; i++) {
+    const a = Math.random() * Math.PI * 2, r = Math.pow(Math.random(), .65) * 118;
+    const x = w / 2 + Math.cos(a) * r, y = h / 2 + Math.sin(a) * r * .8;
+    g.fillStyle = `hsl(${rand(72, 98)},${rand(28, 46)}%,${rand(20, 42) + (y < h / 2 ? 6 : 0)}%)`;
+    g.beginPath(); g.ellipse(x, y, rand(2, 4.2), rand(1, 2), rand(0, Math.PI), 0, Math.PI * 2); g.fill();
   }
-  const W = rand(2.4, 3.4) * big, n = MOBILE ? 90 : 150;
-  const inst = new THREE.InstancedMesh(leafGeo, leafMat, n);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
-  const cy = top.y + 1.0 * big;
+});
+const acMat = new THREE.MeshStandardMaterial({ map: acTex, alphaTest: .45, side: THREE.DoubleSide, roughness: .85 });
+const acGeo = new THREE.PlaneGeometry(1.6, 1.6);
+function acacia(big = 1, far = false) { // flat-topped umbrella thorn tree (Acacia tortilis)
+  const g = new THREE.Group(), bm = barkRealM || barkMat, V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const H = rand(4.4, 6.2) * big, forkY = rand(.9, 1.9) * big, lx = rand(-.3, .3);
+  add(g, tube([V(0, 0, 0), V(lx * .5, forkY * .5, 0), V(lx, forkY, 0)], .3 * big, .21 * big), bm);
+  const tips = [], ns = 2 + (Math.random() * 2 | 0), a0 = rand(0, 6.28);
+  for (let i = 0; i < ns; i++) {
+    const a = a0 + i / ns * Math.PI * 2 + rand(-.4, .4), R = rand(1.3, 2.7) * big, top = V(lx + Math.cos(a) * R, H - rand(0, .5) * big, Math.sin(a) * R);
+    const mid = V(lx + Math.cos(a) * R * .35, forkY + (H - forkY) * .55, Math.sin(a) * R * .35);
+    add(g, tube([V(lx, forkY - .1, 0), mid, top], .19 * big, .08 * big), bm);
+    for (let k = 0; k < 3; k++) {
+      const b = a + rand(-1.1, 1.1), L = rand(1.1, 2.2) * big, end = top.clone().add(V(Math.cos(b) * L, rand(.15, .5) * big, Math.sin(b) * L));
+      add(g, tube([top, top.clone().lerp(end, .5).add(V(0, .12 * big, 0)), end], .075 * big, .025 * big), bm, 0, 0, 0, !far);
+      tips.push(end);
+    }
+  }
+  const n = far ? 80 : (MOBILE ? 150 : 240), inst = new THREE.InstancedMesh(acGeo, acMat, n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * W;
-    p.set(top.x + Math.cos(a) * r, cy + rand(-.15, .35) - (r / W) ** 2 * .45, top.z + Math.sin(a) * r * .85);
-    e.set(-Math.PI / 2 + rand(-.55, .55), rand(0, 6.28), rand(-.4, .4)); q.setFromEuler(e);
-    s.setScalar(rand(.8, 1.3) * big);
-    m.compose(p, q, s); inst.setMatrixAt(i, m);
-    c.setHSL(rand(.17, .23), rand(.25, .4), rand(.55, .8)); inst.setColorAt(i, c);
+    const t0 = tips[i % tips.length], a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * rand(1.3, 2.1) * big;
+    const dy = rand(-.25, .35) * big - (r / (2.1 * big)) ** 2 * .35 * big;
+    p.set(t0.x + Math.cos(a) * r, t0.y + .25 * big + dy, t0.z + Math.sin(a) * r);
+    e.set(-Math.PI / 2 + rand(-.6, .6), rand(0, 6.28), rand(-.5, .5)); q.setFromEuler(e);
+    sc.set(rand(.9, 1.4) * big, rand(.9, 1.4) * big, 1);
+    m.compose(p, q, sc); inst.setMatrixAt(i, m);
+    const up = clamp((dy / big + .3) / .65, 0, 1); c.setRGB(.8 + up * .35, .85 + up * .3, .7 + up * .2); inst.setColorAt(i, c);
   }
-  inst.castShadow = true; inst.receiveShadow = true;
+  inst.castShadow = !far; inst.receiveShadow = !far;
   g.add(inst);
   return g;
 }
@@ -281,10 +295,11 @@ function mound() {
 function buildScenery() {
   const list = [];
   const P_ = (src, n, sc, dist) => { for (let i = 0; i < n; i++) { const o = clone(src); o.scale.setScalar(rand(sc[0], sc[1])); o.userData.dist = dist; list.push(o); } };
-  P_(MD.searsia_burchellii, 10, [1.1, 1.6], [9, 48]);
+  P_(MD.searsia_burchellii, 7, [1.1, 1.6], [9, 48]);
   P_(MD.searsia_lucida, 10, [1.2, 1.8], [8, 45]);
   P_(MD.quiver_tree_01, 6, [1.1, 1.6], [7, 40]);
-  for (let i = 0; i < 6; i++) { const tr = acacia(rand(1, 1.3)); tr.userData.dist = [22, 60]; list.push(tr); }
+  for (let i = 0; i < 12; i++) { const tr = acacia(rand(1.1, 1.6)); tr.userData.dist = [13, 55]; list.push(tr); }
+  for (let i = 0; i < (MOBILE ? 18 : 30); i++) { const tr = acacia(rand(1.3, 2), true); tr.userData.dist = [55, 170]; list.push(tr); }
   P_(MD.wild_rooibos_bush, 14, [.8, 1.4], [5.2, 30]);
   P_(MD.didelta_spinosa, 10, [.5, .8], [5.5, 30]);
   P_(SHRUB, 10, [.6, 1.2], [5, 30]);
@@ -786,12 +801,15 @@ function initAudio() {
   setInterval(scheduler, 25);
 }
 /* ---- real soundtrack: plain <audio> element (most reliable on phones, ignores iPhone silent switch) ---- */
+const SONGS = ['assets/audio/song1.mp3', 'assets/audio/song2.mp3']; // playlist: rotates song to song
+let songI = (Math.random() * SONGS.length) | 0;
 let trackEl = null, trackBuf = null, trackVol = 0;
 function startTrack() {
   if (!trackEl) {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-    trackEl = document.createElement('audio'); trackEl.src = 'assets/audio/dhegdheer_song.mp3';
-    trackEl.loop = true; trackEl.preload = 'auto'; trackEl.setAttribute('playsinline', ''); trackEl.volume = .45;
+    trackEl = document.createElement('audio'); trackEl.src = SONGS[songI];
+    trackEl.addEventListener('ended', () => { songI = (songI + 1) % SONGS.length; trackEl.src = SONGS[songI]; trackEl.play().catch(() => {}); });
+    trackEl.loop = SONGS.length < 2; trackEl.preload = 'auto'; trackEl.setAttribute('playsinline', ''); trackEl.volume = .22;
     document.body.appendChild(trackEl); trackBuf = true; // stop the old synth loop
   }
   if (S.set.music && trackEl.paused) trackEl.play().catch(() => {});
@@ -801,7 +819,7 @@ function mixTrack() {
   if (!trackEl) return;
   if (!S.set.music) { if (!trackEl.paused) trackEl.pause(); return; }
   if (trackEl.paused) trackEl.play().catch(() => {});
-  const want = musicOn && !paused ? 1 : .45;
+  const want = musicOn && !paused ? .5 : .22;
   trackVol += (want - trackVol) * .08; try { trackEl.volume = Math.min(1, Math.max(0, trackVol)); } catch (e) {}
 }
 function tone(f, dur, type = 'sine', vol = .2, slide = 0, when = 0, bus = sfxG) {
