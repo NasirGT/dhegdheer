@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import * as Meta from './meta.js';
 const { S, save } = Meta;
 
@@ -64,6 +65,24 @@ composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 0.86);
 if (HQ) composer.addPass(bloom);
 composer.addPass(new OutputPass());
+const grade = new ShaderPass({ // filmic grade: warm highlights, teal-ish shadows, vignette, fine grain
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uGrain: { value: HQ ? .035 : 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT; uniform float uGrain; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uT) * 43758.5453); }
+    void main(){
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(.299,.587,.114));
+      c = mix(c, c * vec3(.92,1.0,1.06), (1. - smoothstep(.0,.45,l)) * .5);
+      c = mix(c, c * vec3(1.07,1.0,.9), smoothstep(.45,1.,l) * .55);
+      c = mix(vec3(l), c, 1.08);
+      c = (c - .5) * 1.06 + .5;
+      vec2 d = vUv - .5; c *= 1. - dot(d, d) * .55;
+      c += (h(vUv * 1000.) - .5) * uGrain;
+      gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
+    }`
+});
+composer.addPass(grade);
 
 /* ================= loading ================= */
 const manager = new THREE.LoadingManager();
@@ -221,11 +240,18 @@ function acacia(big = 1) {
 
 /* ================= environment models ================= */
 let BOULDER, SHRUB, BRANCHES;
-function prepModel(gltf, targetH) {
+const MD = {}; // real Poly Haven props
+function prepModel(gltf, targetH, scale) {
   const root = gltf.scene;
-  root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) o.material.envMapIntensity = .8; } });
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = true;
+    const m = o.material; if (!m) return;
+    m.envMapIntensity = .8;
+    if (m.transparent && m.map) { m.transparent = false; m.alphaTest = .42; m.depthWrite = true; m.side = THREE.DoubleSide; m.alphaToCoverage = HQ; m.color.multiplyScalar(1.7); m.emissive = new THREE.Color('#2a2a10'); m.emissiveMap = m.map; m.emissiveIntensity = .9; }
+  });
   const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3());
-  const k = targetH / size.y;
+  const k = scale || targetH / size.y;
   root.scale.setScalar(k);
   root.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k);
   const wrap = new THREE.Group(); wrap.add(root);
@@ -251,11 +277,23 @@ function mound() {
 }
 function buildScenery() {
   const list = [];
-  for (let i = 0; i < 26; i++) { const tr = acacia(rand(.8, 1.25)); tr.userData.dist = [7, 45]; list.push(tr); }
-  for (let i = 0; i < 26; i++) { const s = clone(SHRUB); s.scale.setScalar(rand(.6, 1.3)); s.userData.dist = [5, 30]; list.push(s); }
-  for (let i = 0; i < 22; i++) { const b = clone(BOULDER); b.scale.setScalar(rand(.25, .7)); b.userData.dist = [5.2, 28]; list.push(b); }
-  for (let i = 0; i < 6; i++) { const b = clone(BOULDER); b.scale.setScalar(rand(1.5, 3)); b.userData.dist = [25, 60]; list.push(b); }
-  for (let i = 0; i < 10; i++) { const m = mound(); m.userData.dist = [7, 40]; list.push(m); }
+  const P_ = (src, n, sc, dist) => { for (let i = 0; i < n; i++) { const o = clone(src); o.scale.setScalar(rand(sc[0], sc[1])); o.userData.dist = dist; list.push(o); } };
+  P_(MD.searsia_burchellii, 10, [1.1, 1.6], [9, 48]);
+  P_(MD.searsia_lucida, 10, [1.2, 1.8], [8, 45]);
+  P_(MD.quiver_tree_01, 6, [1.1, 1.6], [7, 40]);
+  for (let i = 0; i < 6; i++) { const tr = acacia(rand(1, 1.3)); tr.userData.dist = [22, 60]; list.push(tr); }
+  P_(MD.wild_rooibos_bush, 14, [.8, 1.4], [5.2, 30]);
+  P_(MD.didelta_spinosa, 10, [.5, .8], [5.5, 30]);
+  P_(SHRUB, 10, [.6, 1.2], [5, 30]);
+  P_(MD.namaqualand_boulder_04, 6, [.25, .6], [6, 30]);
+  P_(MD.namaqualand_boulder_05, 10, [.4, 1.1], [5.2, 26]);
+  P_(BOULDER, 10, [.25, .7], [5.2, 28]);
+  P_(MD.namaqualand_boulder_04, 5, [1.2, 2.2], [26, 60]);
+  P_(MD.namaqualand_stones_01, 26, [1, 2], [4.9, 9]);
+  P_(MD.dead_tree_trunk_02, 4, [.5, .8], [6, 25]);
+  P_(MD.tree_stump_01, 5, [.5, .9], [6, 25]);
+  P_(MD.old_tyre, 2, [1, 1], [5.5, 12]);
+  for (let i = 0; i < 6; i++) { const m = mound(); m.userData.dist = [9, 40]; list.push(m); }
   list.sort(() => Math.random() - .5);
   list.forEach((o, i) => { scene.add(o); scenery.push(o); placeScenery(o, 20 - (i / list.length) * SPAN - rand(0, 4)); });
 }
@@ -282,14 +320,16 @@ function buildHut() {
   door.rotation.y = Math.PI / 2; door.scale.set(1, 1.45, 1);
   const rings = new THREE.Group(); rings.scale.y = .85; g.add(rings);
   for (let i = 0; i < 3; i++) { const r = add(rings, new THREE.TorusGeometry(2.51, .035, 6, 48, Math.PI), M('#3a2516'), 0, 0, 0, false); r.rotation.y = i * 1.05; }
-  for (let i = 0; i < 8; i++) { const s = clone(BOULDER); s.scale.setScalar(.09); s.position.set(3.6 + Math.cos(i * .8) * .55, 0, 1.6 + Math.sin(i * .8) * .55); g.add(s); }
-  for (let i = 0; i < 4; i++) { const lg = add(g, new THREE.CylinderGeometry(.05, .06, .7, 8), barkMat, 3.6, .07, 1.6); lg.rotation.set(Math.PI / 2, i * .8, 0); lg.rotation.order = 'YXZ'; }
+  const pit = clone(MD.stone_fire_pit); pit.scale.setScalar(.75); pit.position.set(3.6, 0, 1.6); g.add(pit);
+  for (let i = 0; i < 4; i++) { const lg = add(g, new THREE.CylinderGeometry(.04, .05, .6, 8), barkMat, 3.6, .1, 1.6); lg.rotation.set(Math.PI / 2, i * .8, 0); lg.rotation.order = 'YXZ'; }
+  const put = (src, x, z, s = 1, ry = rand(0, 6.3)) => { const o = clone(src); o.scale.setScalar(s); o.position.set(x, 0, z); o.rotation.y = ry; g.add(o); return o; };
+  put(MD.ceramic_pot, 2.75, -1.25, 1.1); put(MD.ceramic_pot, 2.2, -1.95, .8); put(MD.jug_01, 2.95, -.85, 1.3);
+  put(MD.wicker_basket_01, 2.9, 1.0, 1.4); put(MD.metal_jerrycan_green, 2.3, 2.2, 1, .4); put(MD.wooden_crate_02, 1.6, -2.4, 1, 1.2);
+  put(MD.searsia_lucida, -1.8, -3.8, 1.4); put(MD.wild_rooibos_bush, 1.5, 3.6, 1);
   const flames = [];
   for (let i = 0; i < 3; i++) { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: i ? '#ff7a1a' : '#ffd36b', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); f.position.set(3.6 + rand(-.08, .08), .35, 1.6 + rand(-.08, .08)); g.add(f); flames.push(f); }
   g.userData.flames = flames;
   const fl = new THREE.PointLight('#ff8a35', 10, 10, 1.6); fl.position.set(3.6, .9, 1.6); g.add(fl); g.userData.fire = fl;
-  add(g, new THREE.SphereGeometry(.38, 20, 14), M('#6b3b22'), 2.6, .32, -1.6);
-  const tr = acacia(.7); tr.position.set(-1.4, 0, -3.2); g.add(tr);
   g.position.set(-6.6, 0, 3.2);
   scene.add(g);
   hut = g;
@@ -324,7 +364,10 @@ function buildHome() {
   add(g, new THREE.CylinderGeometry(.05, .06, 5.5, 12), M('#ddd', { metalness: .6, roughness: .3 }), 3.4, 2.75, 3);
   flag = add(g, new THREE.PlaneGeometry(1.8, 1.2, 16, 6), new THREE.MeshStandardMaterial({ map: flagTex, side: THREE.DoubleSide, roughness: .8 }), 4.32, 4.85, 3, false);
   flag.userData.base = flag.geometry.attributes.position.array.slice();
-  for (const x of [-7, 7.5]) { const tr = acacia(1.1); tr.position.set(x, 0, -2); g.add(tr); }
+  const put = (src, x, z, s = 1, ry = rand(0, 6.3)) => { const o = clone(src); o.scale.setScalar(s); o.position.set(x, 0, z); o.rotation.y = ry; g.add(o); return o; };
+  put(MD.searsia_burchellii, -8, -2, 1.5); put(MD.searsia_lucida, 8.5, -1.5, 1.7); put(MD.quiver_tree_01, 6.2, 4.5, 1.2);
+  put(MD.metal_jerrycan, -2.2, 2.5, 1, .2); put(MD.metal_jerrycan_green, -1.75, 2.45, 1, -.3); put(MD.ceramic_pot, 1.9, 2.6, 1.1);
+  put(MD.wicker_basket_01, 2.6, 2.4, 1.5); put(MD.wild_rooibos_bush, -5.5, 5, 1.1);
   g.position.set(0, 0, homeZ);
   scene.add(g);
   homeG = g;
@@ -495,36 +538,35 @@ function buildCharacters(G) {
 const coinGeo = new THREE.CylinderGeometry(.3, .3, .07, 32);
 const COIN_M = new THREE.MeshStandardMaterial({ color: '#ffc531', metalness: .85, roughness: .25, emissive: '#7a4a00', emissiveIntensity: .5 });
 const canGeo = new THREE.BoxGeometry(.3, .42, .2);
+const plankTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#7b5634'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 32) {
+    g.fillStyle = `hsl(${rand(24, 30)},${rand(30, 42)}%,${rand(24, 34)}%)`; g.fillRect(0, y + 1, w, 30);
+    for (let k = 0; k < 40; k++) { g.strokeStyle = `rgba(30,15,5,${rand(.05, .2)})`; g.beginPath(); const yy = y + rand(2, 30); g.moveTo(0, yy); g.bezierCurveTo(w * .3, yy + rand(-3, 3), w * .6, yy + rand(-3, 3), w, yy + rand(-2, 2)); g.stroke(); }
+    g.fillStyle = 'rgba(20,10,4,.7)'; g.fillRect(0, y, w, 2);
+  }
+});
+let woodM, barkRealM;
 function mkRock(g, x) {
-  const b = clone(BOULDER); b.scale.setScalar(.75); b.position.x = x; b.rotation.y = rand(0, 6.3); g.add(b);
-  const b2 = clone(BOULDER); b2.scale.setScalar(.4); b2.position.set(x + rand(-.6, .6), 0, rand(-.4, .4)); g.add(b2);
+  if (Math.random() < .5) { const b = clone(BOULDER); b.scale.setScalar(.72); b.position.x = x; b.rotation.y = rand(0, 6.3); g.add(b); }
+  else { const b = clone(MD.namaqualand_boulder_05); b.scale.setScalar(rand(1.05, 1.2)); b.position.x = x; b.rotation.y = rand(-.4, .4); g.add(b); }
+  const b2 = clone(MD.namaqualand_boulder_05); b2.scale.setScalar(.45); b2.position.set(x + rand(-.7, .7), 0, rand(-.5, .5)); b2.rotation.y = rand(0, 6.3); g.add(b2);
 }
-function mkGoat(g, x) {
-  const w = M('#efe9df', { roughness: .9 }), br = M('#6b4a32', { roughness: .9 }), dk = M('#2a2220');
-  const goat = new THREE.Group(); goat.position.x = x; goat.rotation.y = pick([0, Math.PI]); g.add(goat);
-  const b = add(goat, new THREE.CapsuleGeometry(.26, .55, 8, 16), w, 0, .7, 0); b.rotation.z = Math.PI / 2;
-  add(goat, new THREE.SphereGeometry(.2, 16, 12), br, .15, .8, .12).scale.set(1.4, .7, .6);
-  for (const [lx, lz] of [[.3, .14], [.3, -.14], [-.3, .14], [-.3, -.14]]) add(goat, new THREE.CylinderGeometry(.045, .035, .5, 10), w, lx, .25, lz);
-  const hd = new THREE.Group(); hd.position.set(.6, .95, 0); goat.add(hd);
-  const hm = add(hd, new THREE.CapsuleGeometry(.1, .18, 6, 12), w, .08, 0, 0); hm.rotation.z = Math.PI / 2 - .4;
+function mkGoat(g, x) { // market pile: crate + clay pot + basket
+  const c = clone(MD.wooden_crate_02); c.rotation.y = Math.PI / 2 + rand(-.15, .15); c.position.set(x, 0, 0); g.add(c);
+  const p = clone(MD.ceramic_pot); p.scale.setScalar(.85); p.position.set(x + rand(-.2, .2), .46, rand(-.05, .05)); p.rotation.y = rand(0, 6.3); g.add(p);
+  const b = clone(MD.wicker_basket_01); b.scale.setScalar(1.5); b.position.set(x + pick([-.75, .75]), 0, rand(-.2, .2)); b.rotation.y = rand(0, 6.3); g.add(b);
+  if (Math.random() < .6) { const j = clone(MD.metal_jerrycan_green); j.position.set(x + rand(-.5, .5), 0, .45); j.rotation.y = rand(0, 6.3); g.add(j); }
+}
+function mkBranch(g, x, w) { // fallen dead trunk resting on two forked posts
   for (const s of [-1, 1]) {
-    const h = add(hd, new THREE.ConeGeometry(.025, .22, 10), dk, -.02, .17, .06 * s); h.rotation.z = .5;
-    const e = add(hd, new THREE.SphereGeometry(.07, 12, 8), br, -.02, -.02, .12 * s); e.scale.set(.5, 1, .3); e.rotation.x = s * .6;
+    const px = x + s * (w / 2 - .05);
+    add(g, tube([new THREE.Vector3(px, 0, 0), new THREE.Vector3(px + s * .04, .8, 0), new THREE.Vector3(px - s * .02, 1.32, 0)], .11, .08), barkRealM);
+    add(g, tube([new THREE.Vector3(px, 1.1, 0), new THREE.Vector3(px + s * .2, 1.45, .05), new THREE.Vector3(px + s * .3, 1.62, .08)], .06, .03), barkRealM);
   }
-  goat.userData.head = hd;
-  g.userData.anim = goat;
-}
-function mkBranch(g, x, w) {
-  for (const s of [-1, 1]) add(g, tube([new THREE.Vector3(x + s * (w / 2 - .1), 0, 0), new THREE.Vector3(x + s * (w / 2 - .05), .8, 0), new THREE.Vector3(x + s * (w / 2 - .15), 1.5, 0)], .1, .07), barkMat);
-  add(g, tube([new THREE.Vector3(x - w / 2 - .3, 1.4, 0), new THREE.Vector3(x, 1.32, .05), new THREE.Vector3(x + w / 2 + .3, 1.42, 0)], .14, .1), barkMat);
-  const n = Math.round(w * 14), inst = new THREE.InstancedMesh(leafGeo, leafMat, n);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  for (let i = 0; i < n; i++) {
-    p.set(x + rand(-w / 2, w / 2), rand(1.25, 1.75), rand(-.35, .35));
-    e.set(rand(-1.6, 1.6), rand(0, 6.3), rand(-1, 1)); q.setFromEuler(e); s.setScalar(rand(.5, .8));
-    m.compose(p, q, s); inst.setMatrixAt(i, m);
-  }
-  inst.castShadow = true; g.add(inst);
+  const t = clone(MD.dead_tree_trunk_02); const sz = MD.dead_tree_trunk_02.userData.size;
+  const th = .34 / sz.y; t.scale.set((w + .7) / sz.x, th, th); t.position.set(x, 1.28, 0); t.rotation.y = pick([0, Math.PI]);
+  g.add(t);
 }
 function mkXero(g, x) {
   for (let i = 0; i < 2; i++) {
@@ -532,26 +574,20 @@ function mkXero(g, x) {
     b.scale.setScalar(Math.min(1, 1.1 / Math.max(sz.x, sz.z)) * rand(.95, 1.1)); b.position.set(x + (i ? .45 : -.45), 0, rand(-.15, .15)); b.rotation.y = rand(0, 6.3);
     g.add(b);
   }
+  const s = clone(MD.didelta_spinosa); s.scale.setScalar(.32); s.position.set(x, 0, .1); g.add(s);
 }
-function mkCart(g, x) {
-  const wood = M('#7a5432', { roughness: .9 }), dk = M('#2a1d14'), yel = M('#f2c230', { roughness: .5 }), grey = M('#8d877e', { roughness: .9 });
-  add(g, new THREE.BoxGeometry(1.5, .14, 2.3), wood, x, .72, .35);
-  for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(.08, .3, 2.3), wood, x + s * .72, .9, .35);
-  for (const s of [-1, 1]) {
-    const wh = add(g, new THREE.TorusGeometry(.44, .06, 10, 28), dk, x + s * .82, .48, .55); wh.rotation.y = Math.PI / 2;
-    add(g, new THREE.CylinderGeometry(.06, .06, .12, 12), dk, x + s * .82, .48, .55).rotation.z = Math.PI / 2;
+function mkCart(g, x) { // gaari: wooden hand-cart loaded with jerrycans
+  add(g, new THREE.BoxGeometry(1.5, .12, 2.3), woodM, x, .78, .35);
+  for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(.07, .3, 2.3), woodM, x + s * .72, .98, .35);
+  add(g, new THREE.BoxGeometry(1.5, .3, .07), woodM, x, .98, 1.47);
+  add(g, new THREE.BoxGeometry(.1, .1, 1.9), woodM, x, .67, .55);
+  for (const s of [-1, 1]) { const wh = clone(MD.old_tyre); wh.scale.setScalar(1.25); wh.rotation.y = Math.PI / 2; wh.position.set(x + s * .86, 0, .55); g.add(wh); }
+  add(g, new THREE.CylinderGeometry(.035, .035, 1.9, 8), M('#3a3a3a', { metalness: .7, roughness: .5 }), x, .37, .55).rotation.z = Math.PI / 2;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) {
+    const c = clone(pick([MD.metal_jerrycan, MD.metal_jerrycan, MD.metal_jerrycan_green]));
+    c.position.set(x + (i - 1) * .44, .84, -.55 + j * .55 + .35); c.rotation.y = Math.PI / 2 + rand(-.12, .12); g.add(c);
   }
-  for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) {
-    add(g, canGeo, yel, x + (i - .5) * .55, 1.0, -.55 + j * .5 + .35);
-    add(g, new THREE.CylinderGeometry(.04, .04, .06, 12), dk, x + (i - .5) * .55 + .08, 1.24, -.55 + j * .5 + .35, false);
-  }
-  for (const s of [-1, 1]) { const sh = add(g, new THREE.CylinderGeometry(.035, .035, 1.6, 8), wood, x + s * .35, .75, -1.4); sh.rotation.x = Math.PI / 2 - .12; }
-  const d = new THREE.Group(); d.position.set(x, 0, -1.9); g.add(d);
-  const bd = add(d, new THREE.CapsuleGeometry(.25, .6, 8, 16), grey, 0, .86, 0); bd.rotation.x = Math.PI / 2;
-  for (const [lx, lz] of [[.13, .32], [-.13, .32], [.13, -.32], [-.13, -.32]]) add(d, new THREE.CylinderGeometry(.05, .04, .62, 10), grey, lx, .32, lz);
-  const n = add(d, new THREE.CylinderGeometry(.1, .14, .45, 12), grey, 0, 1.1, -.5); n.rotation.x = -.6;
-  const hd = add(d, new THREE.CapsuleGeometry(.1, .25, 6, 12), grey, 0, 1.25, -.8); hd.rotation.x = Math.PI / 2 - .3;
-  for (const s of [-1, 1]) { const e = add(d, new THREE.ConeGeometry(.04, .3, 10), grey, .07 * s, 1.48, -.66); e.rotation.z = -.25 * s; }
+  for (const s of [-1, 1]) { const sh = add(g, new THREE.BoxGeometry(.07, .07, 1.7), woodM, x + s * .4, .42, -1.45); sh.rotation.x = -.42; }
 }
 const track = { group: new THREE.Group(), obs: [], coins: [], picks: [] };
 scene.add(track.group);
@@ -625,7 +661,7 @@ function buildTrack() {
         if (ty === 'goat') { mkGoat(g, x); row.push({ type: 'goat', lanes: [l], d: 1.0 }); }
         if (ty === 'branch') { mkBranch(g, x, 2.2); row.push({ type: 'branch', lanes: [l], d: .6 }); }
         if (ty === 'xero') { mkXero(g, x); row.push({ type: 'xero', lanes: [l], d: .9 }); }
-        if (ty === 'cart') { mkCart(g, x); row.push({ type: 'cart', lanes: [l], d: 4.6, off: -.6 }); }
+        if (ty === 'cart') { mkCart(g, x); row.push({ type: 'cart', lanes: [l], d: 3.7, off: -.3 }); }
       }
     }
     row.forEach(o => { o.z = z + (o.off || 0); o.g = g; o.hit = false; track.obs.push(o); });
@@ -662,6 +698,11 @@ for (let i = 0; i < 40; i++) {
   s.visible = false; scene.add(s); dust.push({ s, life: 0 });
 }
 let dustI = 0, dustT = 0;
+const MOTES = HQ ? 260 : 120, moteGeo = new THREE.BufferGeometry(), moteP = new Float32Array(MOTES * 3), moteSeed = [];
+for (let i = 0; i < MOTES; i++) { moteP.set([rand(-14, 14), rand(.2, 6), rand(-30, 6)], i * 3); moteSeed.push(rand(0, 100)); }
+moteGeo.setAttribute('position', new THREE.BufferAttribute(moteP, 3));
+const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ map: dustTex, color: '#ffd9a0', size: .09, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+motes.frustumCulled = false; scene.add(motes);
 function puff(x, y, z, big = 1) {
   const p = dust[dustI++ % dust.length];
   p.s.position.set(x + rand(-.15, .15), y, z + rand(-.1, .1)); p.life = 1; p.big = big; p.s.visible = true;
@@ -1184,6 +1225,12 @@ function update(dt) {
     m.position.addScaledVector(v, dt); m.rotation.x += m.userData.r.x * dt; m.rotation.y += m.userData.r.y * dt;
     if (m.position.y < 0) { scene.remove(m); m.geometry.dispose(); confetti.splice(i, 1); }
   }
+  { const z0 = -dist; for (let i = 0; i < MOTES; i++) {
+      let x = moteP[i * 3], y = moteP[i * 3 + 1], z = moteP[i * 3 + 2];
+      x += Math.sin(t * .4 + moteSeed[i]) * .004 + .006; y += Math.cos(t * .5 + moteSeed[i]) * .003;
+      if (z > z0 + 8) z -= 38; if (z < z0 - 30) z += 38; if (x > 14) x = -14; if (y > 6) y = .2; if (y < .1) y = 6;
+      moteP[i * 3] = x; moteP[i * 3 + 1] = y; moteP[i * 3 + 2] = z;
+    } moteGeo.attributes.position.needsUpdate = true; grade.uniforms.uT.value = t % 10; }
   hut.userData.fire.intensity = 9 + Math.sin(t * 17) * 1.5 + Math.sin(t * 7) * 1.5;
   hut.userData.flames.forEach((f, i) => { const k = 1 + Math.sin(t * (11 + i * 4) + i) * .15; f.scale.set(.45 * k / (i + 1) + .2, .75 * k / (i * .5 + 1), 1); f.position.y = .3 + i * .06; });
   const fp = flag.geometry.attributes.position, fb = flag.userData.base;
@@ -1238,6 +1285,12 @@ requestAnimationFrame(frame);
     CLIPS.Hag_Legs = subClip(CLIPS.Sprint_Loop, 'Hag_Legs', false);
     CLIPS.Hag_Arms = subClip(CLIPS.Zombie_Walk_Fwd_Loop, 'Hag_Arms', true);
     BOULDER = prepModel(boulder, 1); SHRUB = prepModel(shrub, 1.1); BRANCHES = prepModel(branches, 1.3);
+    const REAL = ['metal_jerrycan', 'metal_jerrycan_green', 'searsia_burchellii', 'searsia_lucida', 'quiver_tree_01', 'wild_rooibos_bush', 'didelta_spinosa',
+      'namaqualand_boulder_04', 'namaqualand_boulder_05', 'namaqualand_stones_01', 'old_tyre', 'stone_fire_pit', 'wooden_crate_02', 'ceramic_pot', 'wicker_basket_01', 'dead_tree_trunk_02', 'tree_stump_01', 'jug_01'];
+    const realG = await Promise.all(REAL.map(n => load(E + n + '.glb')));
+    REAL.forEach((n, i) => { MD[n] = prepModel(realG[i], 0, 1); });
+    MD.dead_tree_trunk_02.traverse(o => { if (o.isMesh && !barkRealM) barkRealM = o.material; });
+    woodM = new THREE.MeshStandardMaterial({ map: plankTex, roughness: .85 });
     buildScenery(); buildHut(); buildHome();
     buildCharacters({ boy: boyG, hag: hagG, mom: momG, hairBuzz, hairLong, browR, browF });
     if (Q.has('test') && Q.get('give')) { S.bank += +Q.get('give'); S.bags += 3; }

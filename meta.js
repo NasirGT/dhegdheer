@@ -36,10 +36,10 @@ export const MAX_DIST = 4000;
 
 /* ---------- power-ups ---------- */
 export const UPG = {
-  magnet: { name: 'Coin Magnet', icon: '🧲', desc: 'Pulls coins to you', base: 8, color: '#ff5a5a' },
-  shield: { name: "Hooyo's Blessing", icon: '🛡️', desc: 'Blocks one hit', base: 10, color: '#5ab8ff' },
-  boots: { name: 'Super Sandals', icon: '👟', desc: 'Jump over anything', base: 8, color: '#5aff8f' },
-  double: { name: 'Double Coins', icon: '2×', desc: 'Every coin counts twice', base: 10, color: '#ffc531' },
+  magnet: { name: "Ayeeyo's Magnet", icon: '🧲', desc: 'Grandma pulls the coins to you', base: 8, color: '#ff5a5a' },
+  shield: { name: "Hooyo's Blessing", icon: '🛡️', desc: "Mom's prayer blocks one hit", base: 10, color: '#5ab8ff' },
+  boots: { name: "Abti's Sandals", icon: '👟', desc: "Uncle's sandals jump over anything", base: 8, color: '#5aff8f' },
+  double: { name: "Aabo's Double", icon: '2×', desc: 'Dad doubles every coin', base: 10, color: '#ffc531' },
 };
 export const UPG_COST = [150, 400, 900, 1800, 3500];
 export const dur = k => UPG[k].base + S.upg[k] * 2.5;
