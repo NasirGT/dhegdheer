@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { humanize, SKIN } from './skin.js';
+import { dressBoy, dressWoman, OUTFIT, recolorBoy } from './outfit.js';
+import { runPose, hagPose, makeScaryHag } from './pose.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -553,7 +556,8 @@ function buildCharacters(G) {
   kufi.position.set(hp.x, hp.y + .135, hp.z - .012); kufi.rotation.x = -.15; kufi.castShadow = true;
   attachRigid(boy, 'Head', kufi);
   boy.wrap.rotation.y = Math.PI;
-  if (boy.body.material.normalScale) { boy.body.material.normalScale.set(.25, .25); }
+  humanize(boy, SKIN.boy); // realistic skin shader (skin.js)
+  dressBoy(boy);           // fitted Somali-flag shirt + shorts (outfit.js)
   for (const b of ['clavicle_l', 'clavicle_r']) boy.bones[b].scale.setScalar(.86);
   boy.bones.spine_03.scale.set(.9, 1, .9);
   { const v = new THREE.Vector3(.8, 1, .8); // slim kid limbs: shrink thickness, keep bone length
@@ -564,26 +568,14 @@ function buildCharacters(G) {
       { gltf: G.hairLong, mat: m => { m = m.clone(); m.color.set('#b9b2a8'); return m; } },
       { gltf: G.browF, mat: m => { m = m.clone(); m.color.set('#9c968c'); return m; } }]
   });
-  hag.root.traverse(o => {
-    if (o.isMesh && o.material && !Array.isArray(o.material) && /Eye/i.test(o.material.name)) {
-      o.material = o.material.clone(); o.material.color.set('#ffd23a'); o.material.emissive = new THREE.Color('#ff9a00'); o.material.emissiveIntensity = 2.2;
-    }
-  });
-  const skinM = new THREE.MeshStandardMaterial({ color: '#6b4636', roughness: .6 });
-  const innerM = new THREE.MeshStandardMaterial({ color: '#3a1c18', roughness: .6, emissive: '#b81d00', emissiveIntensity: 0 });
-  const hh = hag.W('Head');
-  const ear = new THREE.Group();
-  add(ear, new THREE.SphereGeometry(.5, 32, 24), skinM).scale.set(.045, .4, .17);
-  add(ear, new THREE.SphereGeometry(.5, 28, 20), innerM, .013, .02, 0, false).scale.set(.03, .32, .11);
-  const ring = add(ear, new THREE.TorusGeometry(.03, .008, 10, 24), M('#d4a017', { metalness: .9, roughness: .25 }), 0, -.19, 0); ring.rotation.y = Math.PI / 2;
-  ear.position.set(hh.x + .13, hh.y + .16, hh.z - .01); ear.rotation.z = -.42;
-  attachRigid(hag, 'Head', ear);
-  hag.ear = ear; hag.earIn = innerM;
-  dressUp(hag, { scarf: '#3b1a14', shawl: '#8f3f22', dress: dressTex('#5a1417', '#8a5a1a'), hem: .4 });
+  humanize(hag, SKIN.hag);
+  Object.assign(hag, makeScaryHag(hag)); // long glowing ear, claws, ashen skin, hot eyes (pose.js)
+  dressWoman(hag, OUTFIT.hag); // fitted dirac (outfit.js)
   hag.wrap.rotation.y = Math.PI;
 
   mom = setupChar(G.mom, { scale: 1.0, attach: [{ gltf: G.browF, mat: m => { m = m.clone(); m.color.set('#1a120e'); return m; } }] });
-  dressUp(mom, { scarf: '#e7b52c', shawl: '#e7b52c', dress: dressTex('#17845a', '#e7b52c', '#2aa874'), hem: .32 });
+  humanize(mom, SKIN.mom);
+  dressWoman(mom, OUTFIT.mom); // fitted dirac + garbasaar (outfit.js)
   mom.wrap.position.set(1.15, 0, homeZ + 3.2);
   mom.anim.play('Idle_Rail_Call');
 }
@@ -889,6 +881,7 @@ const ui = {
   hud: $('hud'), title: $('title'), end: $('end'), orod: $('orod'), coins: $('coins'), left: $('left'), pk: $('pk'), pd: $('pd'), pfill: $('pfill'), vig: $('vig'),
   pause: $('pauseM'), speed: $('speed'), revive: $('revive'), count: $('count'), menu: $('menu'), flash: $('flash'),
 };
+let boyLean = 0;
 let ready = false, state = 'title', stateT = 0, dist = 0, speed = 0, coins = 0, t = 0, gap = 3, shake = 0, beatT = 0;
 let paused = false, countT = 0, lastCount = 0, revT = 0, revMax = 5, missionT = 0;
 const P = { lane: 1, x: 0, y: 0, vy: 0, slide: 0, stumble: 0, air: false, hitT: 0, inv: 0 };
@@ -1180,7 +1173,7 @@ function doTrick() {
   const big = PU.boots > 0 || P.y > 2.2, pool = TRICKS.filter(t => big || !t.big);
   const tr = pool[(Math.random() * pool.length) | 0];
   P.vy = Math.max(P.vy, big ? 9.5 : 7.5);
-  trick = { ...tr, p: 0, dur: big ? (tr.n === 2 ? .72 : .62) : .46 };
+  trick = big ? { ...tr, p: 0, dur: tr.n === 2 ? .72 : .62 } : null; // flips only with the boots power-up; a normal jump is a clean jump
   tricked = true; SFX.trick();
   if (big) slowT = .32;
   trickPop((ride ? RIDES[ride.k].pre + ' ' : '') + tr.name, '', big);
@@ -1266,6 +1259,7 @@ const lum = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
 let outfitCanvas = null;
 function applyOutfit(id) {
   const o = Meta.OUTFITS.find(x => x.id === id) || Meta.OUTFITS[0];
+  recolorBoy(boy, o.shirt, o.shorts); // fitted clothes (outfit.js)
   const mat = boy.body.material;
   if (!mat.userData.orig) mat.userData.orig = mat.map;
   const orig = mat.userData.orig;
@@ -1302,7 +1296,7 @@ function animBoy(dt) {
     else if (ride && ride.k === 'kart') B.anim.single('Driving_Loop', { fade: .15 });
     else if (P.slide > 0 && P.y < .05) B.anim.single('Slide_Loop', { fade: .1, ts: 1.2 });
     else if (P.air) { if (B.anim.name !== 'Jump_Start' || B.anim.cur.time > .25) B.anim.single('Jump_Loop', { fade: .15 }); }
-    else B.anim.single('Sprint_Loop', { fade: .14, ts: clamp(speed / 15, .85, 1.35) });
+    else B.anim.single('Sprint_Loop', { fade: .14, ts: clamp(speed / 10, 1.05, 1.75) }); // faster legs: less foot sliding
     P.lean = damp(P.lean || 0, (LANES[P.lane] - P.x) * .06, 10, dt); B.wrap.rotation.set(0, Math.PI, P.lean);
     poseTrick(B, dt);
     if (!P.air && P.slide <= 0) { dustT -= dt; if (dustT < 0) { dustT = .08; puff(P.x, .1, -dist + .3); } }
@@ -1321,7 +1315,7 @@ function animHag(dt) {
     return;
   }
   if (state === 'run') {
-    H.anim.layer(['Hag_Legs', 'Hag_Arms'], { ts: clamp(speed / 14, .9, 1.4) });
+    H.anim.layer(['Hag_Legs', 'Hag_Arms'], { ts: clamp(speed / 11, 1.0, 1.6) });
     const tz = -dist + gap;
     if (stateT < 1.4) { H.wrap.position.x = damp(H.wrap.position.x, P.x, 3, dt); H.wrap.position.z = damp(Math.min(H.wrap.position.z, tz), tz, 4, dt); }
     else { H.wrap.position.x = damp(H.wrap.position.x, P.x, 2.6, dt); H.wrap.position.z = tz; }
@@ -1503,6 +1497,9 @@ function update(dt) {
   fp.needsUpdate = true;
   animBoy(dt); animHag(dt);
   boy.anim.mixer.update(dt); hag.anim.mixer.update(dt);
+  { const running = state === 'run' && boy.anim.name === 'Sprint_Loop' ? 1 : 0; // lean into the run, eyes level
+    boyLean = damp(boyLean, running, 6, dt); runPose(boy, boyLean, boy.anim.cur ? boy.anim.cur.time / boy.anim.cur.getClip().duration : 0); }
+  hagPose(hag, t, state === 'run' || state === 'caught' ? 1 : .6);
   if (Math.abs(mom.wrap.position.z - pz) < 120) mom.anim.mixer.update(dt);
   boy.bones.Head.scale.setScalar(1.16);
   updateCamera(dt);
