@@ -72,17 +72,20 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 0.86)
 if (HQ && !MOBILE) composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({ // filmic grade: warm highlights, teal-ish shadows, vignette, fine grain
-  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uGrain: { value: HQ ? .02 : 0 } },
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uGrain: { value: HQ ? .02 : 0 }, uHeat: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT; uniform float uGrain; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT; uniform float uGrain; uniform float uHeat; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uT) * 43758.5453); }
     void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      vec2 uv = vUv; // heat shimmer around the horizon on hot levels
+      uv.x += sin(vUv.y * 140. + uT * 3.7699) * .0018 * uHeat * smoothstep(.2, .45, vUv.y) * smoothstep(.75, .5, vUv.y);
+      vec3 c = texture2D(tDiffuse, uv).rgb;
       float l = dot(c, vec3(.299,.587,.114));
       c += (1. - smoothstep(.0,.35,l)) * .025;
       c = mix(c, c * vec3(1.04,1.0,.95), smoothstep(.45,1.,l) * .4);
       c = mix(vec3(l), c, 1.12);
       c = (c - .5) * 1.04 + .5;
+      c *= mix(vec3(1.), vec3(1.09, .97, .84), uHeat * .8); // hotter = more orange
       vec2 d = vUv - .5; c *= 1. - dot(d, d) * .22;
       c += (h(vUv * 1000.) - .5) * uGrain;
       gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
@@ -637,7 +640,14 @@ function mkCart(g, x) { // gaari: wooden hand-cart loaded with jerrycans
 }
 const track = { group: new THREE.Group(), obs: [], coins: [], picks: [] };
 scene.add(track.group);
-let lvlBoost = 0;
+let lvlBoost = 0, HEAT = 0;
+const SUN_C = new THREE.Color('#fff0d8'), HOT_SUN = new THREE.Color('#ffb36b'), HOT_FOG = new THREE.Color('#e0a978');
+function applyHeat() { // each level the sun gets hotter: orange light, hazy air, shimmer
+  scene.fog.color.copy(FOG).lerp(HOT_FOG, HEAT * .65);
+  sun.color.copy(SUN_C).lerp(HOT_SUN, HEAT * .7); sun.intensity = 3.1 + HEAT * .7;
+  renderer.toneMappingExposure = 1.12 + HEAT * .08;
+  grade.uniforms.uHeat.value = HEAT;
+}
 const speedAt = d => 12 + lvlBoost + 10 * Math.min(1, d / (FINISH * .9));
 
 /* ---- pickups: power-ups + mystery bags ---- */
@@ -699,10 +709,10 @@ function buildTrack() {
     const g = new THREE.Group(); g.position.z = z; track.group.add(g);
     const r = Math.random();
     const row = [];
-    if (r < .08 + diff * .05) { mkBranch(g, 0, 7.4); row.push({ type: 'branch', lanes: [0, 1, 2], d: .6 }); }
-    else if (r < .14 + diff * .08) { [0, 1, 2].forEach(l => mkRock(g, LANES[l])); row.push({ type: 'rock', lanes: [0, 1, 2], d: 1.1 }); }
+    if (r < .08 + diff * .05 + HEAT * .04) { mkBranch(g, 0, 7.4); row.push({ type: 'branch', lanes: [0, 1, 2], d: .6 }); }
+    else if (r < .14 + diff * .08 + HEAT * .07) { [0, 1, 2].forEach(l => mkRock(g, LANES[l])); row.push({ type: 'rock', lanes: [0, 1, 2], d: 1.1 }); }
     else {
-      const n = Math.random() < .55 - diff * .25 ? 1 : 2;
+      const n = Math.random() < .55 - diff * .25 - HEAT * .2 ? 1 : 2; // more double blocks on hot levels
       const lanes = [0, 1, 2].sort(() => Math.random() - .5).slice(0, n);
       for (const l of lanes) {
         const ty = pick(diff < .15 ? ['rock', 'rock', 'goat', 'xero', 'branch'] : ['rock', 'goat', 'branch', 'xero', 'cart', 'cart']);
@@ -715,7 +725,7 @@ function buildTrack() {
       }
     }
     row.forEach(o => { o.z = z + (o.off || 0); o.g = g; o.hit = false; track.obs.push(o); });
-    const step = speedAt(d) * rand(1.05, 1.45) + (row.some(o => o.type === 'cart') ? 4 : 0);
+    const step = speedAt(d) * rand(1.05, 1.45) * (1 - .12 * HEAT) + (row.some(o => o.type === 'cart') ? 4 : 0);
     const blocked = new Set(row.flatMap(o => o.lanes));
     const rockLane = row.find(o => o.type === 'rock' && o.lanes.length === 1);
     let coinLane = -1;
@@ -920,7 +930,8 @@ function reset() {
   endRide(true); rideBoost = 1;
   trick = null; tricked = false; combo = 0; comboT = 0; slowT = 0;
   FINISH = Meta.levelDist(S.level);
-  lvlBoost = Math.min(4, (S.level - 1) * .4);
+  lvlBoost = Math.min(7, (S.level - 1) * .5); // faster every level
+  HEAT = Meta.heatOf(S.level); applyHeat();
   setHome();
   buildTrack();
   Object.assign(P, { lane: 1, x: 0, y: 0, vy: 0, slide: 0, stumble: 0, air: false, hitT: 0, inv: 0 });
@@ -961,7 +972,7 @@ function endScreen(won) {
     const bonus = 50 * S.level; S.bank += bonus; S.bags++;
     R.push(`<span class="gold">🏠 Home bonus +${bonus}</span>`, `<span class="gold">💰 +1 mystery bag</span>`);
     S.level++;
-    R.push(`<span class="gold">⭐ LEVEL ${S.level} UNLOCKED</span>`);
+    R.push(`<span class="gold">⭐ LEVEL ${S.level} UNLOCKED</span>`, `<span>🌡️ ${Meta.tempOf(S.level)}°C: hotter, faster, she runs harder!</span>`);
   }
   if (d > S.best) { S.best = d; if (!won) R.push('<span class="gold">🏅 New best!</span>'); }
   save();
@@ -1374,7 +1385,7 @@ function update(dt) {
     speed = speedAt(dist) * (1 - .4 * P.stumble) * rideBoost;
     updateRide(dt);
     dist += speed * dt;
-    gap = Math.min(14, gap + dt * (stateT < 2 ? 2.2 : 1.05));
+    gap = Math.min(14, gap + dt * (stateT < 2 ? 2.2 : 1.05 * (1 - .3 * HEAT))); // she stays closer on hot levels
     P.x = damp(P.x, LANES[P.lane], 16, dt);
     P.vy -= 34 * dt; P.y = Math.max(0, P.y + P.vy * dt);
     if (P.y === 0) { if (P.air) { P.air = false; landTrick(); tricked = false; puff(P.x, .1, -dist, 1.5); camDip = Math.min(camDip, -.12); } P.vy = 0; }
@@ -1440,7 +1451,7 @@ function update(dt) {
     const f = clamp(dist / FINISH, 0, 1);
     ui.pk.style.left = (f * 100) + '%'; ui.pfill.style.width = (f * 100) + '%';
     ui.pd.style.left = (clamp((dist - gap * 9) / FINISH, 0, 1) * 100) + '%';
-    ui.left.textContent = `${Math.max(0, Math.ceil(FINISH - dist))} m to home`;
+    ui.left.textContent = `${Math.max(0, Math.ceil(FINISH - dist))} m to home · ${Meta.tempOf(S.level)}°C`;
     ui.vig.style.opacity = clamp((8 - gap) / 5, 0, 1).toFixed(2);
   } else if (state === 'win') {
     const doorZ = FINISH + 9.6;

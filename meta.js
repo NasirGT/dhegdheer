@@ -32,6 +32,9 @@ export const fmt = n => n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + '
 
 /* ---------- levels ---------- */
 export const levelDist = L => Math.min(4000, 1000 + 250 * L);
+// heat: 0 at level 1, full at level 15. Each level is hotter, faster and busier.
+export const heatOf = L => Math.min(1, Math.max(0, (L - 1) / 14));
+export const tempOf = L => Math.min(60, 32 + (L - 1) * 2);
 export const MAX_DIST = 4000;
 
 /* ---------- power-ups ---------- */
@@ -141,7 +144,7 @@ export function refreshTitle() {
   $('bank').textContent = fmt(S.bank);
   $('bagN').textContent = S.bags;
   $('bagBadge').textContent = S.bags; $('bagBadge').classList.toggle('hide', !S.bags);
-  $('lvlT').textContent = `LEVEL ${S.level} · ${levelDist(S.level)} m home`;
+  $('lvlT').textContent = `LEVEL ${S.level} · ${levelDist(S.level)} m home · 🌡️ ${tempOf(S.level)}°C`;
   $('bestT').textContent = S.wins ? `Made it home ${S.wins}× · Best ${S.best} m` : S.best ? `Best: ${S.best} m` : '';
   $('dailyBadge').classList.toggle('hide', dailyDay() < 0);
 }
